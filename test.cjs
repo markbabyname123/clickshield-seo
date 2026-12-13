@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {publicUrl,draft,webPage,auditSummary,wordCount}=require('./dist/logic.js');
+assert.equal(publicUrl('https://example.com/guides#fragment').href,'https://example.com/guides');
+for (const u of ['http://example.com','https://a:b@example.com','https://127.0.0.1','https://[::1]','https://foo.local','https://example.com:8080']) assert.throws(()=>publicUrl(u));
+const d=draft(' Rent comparison by ZIP? ','','lookup');
+assert.equal(d.titles.length,3);
+assert.equal(d.titles[0].text,'Rent comparison by ZIP | Local lookup');
+assert.match(d.hook,/location/);
+assert.doesNotMatch(draft('Rent comparison','','none').hook,/calculator|lookup/);
+assert.throws(()=>draft(' ','','none'));
+const f=webPage('</script><b>','https://example.com/');
+assert(!f.includes('<'));assert.equal(JSON.parse(f).name,'</script><b>');
+assert.equal(wordCount('Two tools: café, 東京 and rent-free.'),6);
+assert.equal(auditSummary({title:'T',h1:'H',controls:2,tables:1,schema:0,description:'D'}).signals,5);
+for(const [slug] of require('./scripts/playbooks.json')) assert(fs.existsSync('dist/playbook/'+slug+'/index.html'));
+console.log('URL validation, title generation, JSON-LD, audit scoring, and ten playbook checks passed.');
