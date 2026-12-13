@@ -1,4 +1,4 @@
-# ClickShield SEO
+# Free AI SEO Tool (repo: clickshield-seo)
 
 A Google-style home page where you enter a page URL and get an edited title tag, meta description, H1 and opening copy written to earn the click an AI search summary would otherwise answer, plus specific copy recommendations and ready-to-paste JSON-LD.
 

@@ -16,7 +16,7 @@ function make(){
  const values={'gap-label':p.a.label,'gap-task':p.job,'gap-build':p.a.brief,'gap-outline':p.a.fallback,'gap-top':p.hook,'gap-promise':p.promise,'gap-metric':p.metric,'gap-title':p.title};
  Object.entries(values).forEach(([k,v])=>q(k).textContent=v);
  q('gap-findings').replaceChildren(...p.findings.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));
- planText=['CLICKSHIELD CONTENT BRIEF','Query: '+p.query,p.reader?'Audience: '+p.reader:'','Reader still needs: '+p.job,'What to check: '+p.findings.join(' '),'What to add: '+p.a.label+'. '+p.a.brief,'Starter structure: '+p.a.fallback,'What to put first: '+p.hook,'Title draft: '+p.title,p.promise,p.proof?'Evidence or asset to verify: '+p.proof:'','What to measure: '+p.metric].filter(Boolean).join(String.fromCharCode(10));
+ planText=['FREE AI SEO TOOL CONTENT BRIEF','Query: '+p.query,p.reader?'Audience: '+p.reader:'','Reader still needs: '+p.job,'What to check: '+p.findings.join(' '),'What to add: '+p.a.label+'. '+p.a.brief,'Starter structure: '+p.a.fallback,'What to put first: '+p.hook,'Title draft: '+p.title,p.promise,p.proof?'Evidence or asset to verify: '+p.proof:'','What to measure: '+p.metric].filter(Boolean).join(String.fromCharCode(10));
  q('gap-notes').value=planText;
 }
 q('gap-form').addEventListener('submit',e=>{e.preventDefault();make();});

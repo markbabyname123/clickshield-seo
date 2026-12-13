@@ -2,19 +2,19 @@ const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../dist'), items=require('./playbooks.json');
 const BASE='https://freeaiseotool.com';
 const e=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const logo=(rel)=>'<a class="logo" href="'+rel+'" aria-label="ClickShield SEO home"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="#1a7f4b" d="M14 2 25 6v7c0 6-5 10-11 13C8 23 3 19 3 13V6Z"/><path fill="#fff" d="m13 7 6 9-4 0-2 4z"/></svg><span>ClickShield<b>SEO</b></span></a>';
+const logo=(rel)=>'<a class="logo" href="'+rel+'" aria-label="Free AI SEO Tool home"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="#1a7f4b" d="M14 2 25 6v7c0 6-5 10-11 13C8 23 3 19 3 13V6Z"/><path fill="#fff" d="m13 7 6 9-4 0-2 4z"/></svg><span>Free AI <b>SEO</b> Tool</span></a>';
 const head=(rel,title,desc,canon)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><meta name="description" content="'+e(desc)+'"><link rel="canonical" href="'+BASE+canon+'"><link rel="stylesheet" href="'+rel+'style.css"></head><body>';
 const nav=(rel)=>'<header class="pb-head">'+logo(rel)+'<nav aria-label="Main"><a href="'+rel+'">Optimize a page</a><a href="'+rel+'playbook/">All playbooks</a></nav></header>';
 const foot='<footer class="foot" style="position:static"><span>Templates and checklists — no rankings, AI Overview, or traffic data is measured.</span></footer></body></html>';
 // hub
-const hub=head('../','SEO Playbooks: Give Readers a Reason to Click | ClickShield SEO','Ten industry playbooks for building pages that earn the click after an AI search summary: what to build, a title to test, and what to measure.','/playbook/')+nav('../')+
+const hub=head('../','SEO Playbooks: Give Readers a Reason to Click | Free AI SEO Tool','Ten industry playbooks for building pages that earn the click after an AI search summary: what to build, a title to test, and what to measure.','/playbook/')+nav('../')+
 '<main class="guide"><p class="eyebrow">Playbooks</p><h1>What can your page do that a summary can’t?</h1><p class="lede">Ten examples of useful tools and content, each with a title you can adapt and one thing to measure.</p><div class="hub">'+
 items.map(([slug,name,desc])=>'<a href="'+slug+'/"><strong>'+e(name)+'</strong><span>'+e(desc)+'</span></a>').join('')+'</div></main>'+foot;
 fs.mkdirSync(path.join(root,'playbook'),{recursive:true});
 fs.writeFileSync(path.join(root,'playbook','index.html'),hub);
 for(const [slug,name,desc,fix,title,measure] of items){
  const folder=path.join(root,'playbook',slug);fs.mkdirSync(folder,{recursive:true});
- fs.writeFileSync(path.join(folder,'index.html'),head('../../',name+' SEO Playbook | ClickShield SEO',desc,'/playbook/'+slug+'/')+nav('../../')+
+ fs.writeFileSync(path.join(folder,'index.html'),head('../../',name+' SEO Playbook | Free AI SEO Tool',desc,'/playbook/'+slug+'/')+nav('../../')+
  '<main class="guide"><a class="back" href="../">All playbooks</a><p class="eyebrow">Industry playbook</p><h1>'+e(name)+'</h1><p class="lede">'+e(desc)+'</p>'+
  '<section><h2>Build something worth using</h2><p>'+e(fix)+'</p></section>'+
  '<section><h2>A title worth testing</h2><p>'+e(title)+'</p><p class="sub">Use this title only if the page actually offers the feature it describes.</p></section>'+
