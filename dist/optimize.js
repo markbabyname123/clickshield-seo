@@ -139,7 +139,16 @@ function descSet(p,kw,k){
       bases.unshift(cap(kw)+': '+cov[0].toLowerCase()+cov.slice(1));
       // long keyword: lead with it and keep as much of the page's own answer as fits in 160
       const lead=cap(kw)+': ';
-      if(len(lead+cov)>160&&len(lead)<135){let rest=clip(cov.replace(/[.]$/,''),160-len(lead)-1);rest=rest.replace(/[,;:]?\s+(and|or|to|of|for|with|the|in|using)$/iu,'');bases.unshift(lead+rest[0].toLowerCase()+rest.slice(1)+'.');}
+      if(len(lead+cov)>160&&len(lead)<135){
+        const budget=160-len(lead), body=cov.replace(/[.]$/,'');
+        let rest='';
+        // prefer cutting at a clause boundary (comma/semicolon) so the sentence doesn't end mid-phrase
+        const head=body.length>budget-1?body.slice(0,budget):body;const clause=head.replace(/[,;:][^,;:]*$/,'');
+        if(len(clause)>=budget*0.55) rest=clause;
+        else { rest=clip(body,budget-1); for(let n=0;n<3;n++) rest=rest.replace(/[,;:]?\s+(and|or|to|of|for|with|the|in|on|at|from|by|using|a|an)$/iu,''); }
+        rest=rest.replace(/[\s,;:–—-]+$/u,'');
+        bases.unshift(lead+rest[0].toLowerCase()+rest.slice(1)+'.');
+      }
     }
     else bases.unshift(endStop(cap(kw)));
   }
