@@ -171,7 +171,87 @@ function ctas(kw,k){
 const STOPW=new Set('a an the of to for in on at by with and or is are be your my our this that how what why can do does i you it from'.split(' '));
 const stem=w=>w.length>4&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w;
 function coversKeyword(text,kw){const T=new Set(toks(text).map(stem));const K=toks(kw).map(stem).filter(w=>!STOPW.has(w));return K.length>0&&K.every(w=>T.has(w));}
+
+// ---- Meta / H1 / supporting-line copy helpers (no blind title prepending, no mid-phrase cuts) ----
+const DANGLE=new Set('a an the of to for in on at by with and or from using as than that which is are be your my our this these those into onto about over under per via vs but if so'.split(' '));
+function finish(d){
+  d=ws(d);const m0=d.match(/[.!?]+$/);let body=d.replace(/[.!?]+$/,''),cut=false;
+  for(let n=0;n<4;n++){
+    const m=body.match(/^(.*?)[,;:]?\s+(\S+)$/u);if(!m)break;
+    const lw=m[2].toLowerCase().replace(/[^\p{L}]/gu,'');
+    if(DANGLE.has(lw)){body=m[1];cut=true;}else break;
+  }
+  if(!cut)return d;
+  return body.replace(/[\s,;:–—-]+$/u,'')+'.';
+}
+const tightenSentence=x=>{const b=ws(x).replace(/[.!?]+$/,'');const c=collapseRepeats(b);return endStop(c||b);};
+const grams4=x=>{const t=toks(x),g=new Set();for(let i=0;i+3<t.length;i++)g.add(t.slice(i,i+4).join(' '));return g;};
+const sharesPhrase=(a,b)=>{const A=grams4(a),B=grams4(b);for(const x of A)if(B.has(x))return true;return false;};
+const fuzzyHas=(w,T)=>{if(T.has(w))return true;for(const t of T){const n=Math.min(t.length,w.length);if(n>=5&&t.slice(0,Math.min(6,n))===w.slice(0,Math.min(6,n)))return true;}return false;};
+function overlapFrac(text,kw){
+  const K=contentToks(kw).filter(w=>!FILLER.has(w));if(!K.length)return 0;
+  const T=new Set(contentToks(text));return K.filter(w=>fuzzyHas(w,T)).length/K.length;
+}
+// The existing meta already speaks to the title/H1 keywords: keep its own sentences instead of prepending the title.
+function descTopical(p,kw){
+  const d=ws(p.description||'');if(len(d)<40)return false;
+  return Math.max(overlapFrac(d,kw),p.h1?overlapFrac(d,ws(p.h1)):0)>=0.5;
+}
+function smartMeta(p,kw,k){
+  const LO=135,HI=155;
+  const sents=sentences(p.description||'').filter(x=>len(x)>=15).map(tightenSentence);
+  const kept=[];for(const x of sents)if(!kept.some(y=>sharesPhrase(x,y)))kept.push(x);
+  let out='';
+  for(const x of kept){
+    const join=t=>out?out+' '+t:t;
+    if(len(join(x))<=HI){out=join(x);continue;}
+    let t=x.replace(/[.!?]+$/,'');
+    while(/,/.test(t)){t=t.replace(/,[^,]*$/,'');if(len(t)>=30&&len(join(t+'.'))<=HI){out=join(t+'.');break;}}
+    if(!out)out=x;
+  }
+  if(!out)return null;
+  if(len(out)>HI){return null;}
+  if(len(out)<LO){
+    const extras=[];
+    for(const x of p.paragraphs.slice(0,3).flatMap(sentences)){const t=tightenSentence(x);if(len(t)>=20)extras.push(t);}
+    const parts=ws(kw).split(/\s+[—–|:-]\s+/);
+    if(parts.length>1){const sub=dropFiller(parts.slice(1).join(' '));if(sub&&len(sub)>=12)extras.push(cap(sub.charAt(0).toLowerCase()===sub.charAt(0)?sub:sub.replace(/\b([A-Z])([a-z]+)/g,(m,a,b,i)=>i===0?m:(/^(US|USA|USDA|SEC|SEO|AI|ZIP)$/.test(a+b)?m:a.toLowerCase()+b)))+'.');}
+    const lab=(k.label||'tool').toLowerCase();
+    if(k.kind==='tool')extras.push('Pick your inputs for an instant result.','Try your own numbers for an instant result.');
+    if(k.kind==='directory')extras.push('Browse the full list on this page.');
+    const fits=extras.filter(x=>!sharesPhrase(out,x)&&!norm(out).includes(norm(x))&&len(out+' '+x)>=LO&&len(out+' '+x)<=HI);
+    if(fits.length)out=out+' '+fits[0];
+  }
+  return out;
+}
+// One grounded supporting line (1 sentence, ~70–130 chars) taken from the page's own copy.
+function groundRewrite(x){
+  let m=x.match(/^(?:an?|the)\s+((?:free|daily|weekly|live|public|searchable|\s)*)(?:directory|list|database|archive|index)\s+of\s+(.+)$/i);
+  if(m){const daily=/daily/i.test(m[1]);let rest=m[2];if(daily)rest=rest.replace(/,\s*updated\s+from\b/i,', updated daily from');return 'Browse '+rest;}
+  return x;
+}
+function supportLine(p,kw,k,avoid){
+  const K=new Set(contentToks(kw));
+  const raw=[...sentences(p.description||''),...p.paragraphs.slice(0,3).flatMap(sentences)].map(ws).filter(Boolean);
+  for(const r0 of raw){
+    let x=groundRewrite(tightenSentence(r0));
+    if(len(x)>135){let t=x.replace(/[.!?]+$/,'');while(/,/.test(t)&&len(t)>128)t=t.replace(/,[^,]*$/,'');x=endStop(t);}
+    x=finish(x);
+    if(len(x)<55||len(x)>135)continue;
+    const T=contentToks(x);if(!T.length)continue;
+    const ov=T.filter(w=>K.has(w)).length/T.length;
+    if(ov>=0.6)continue;
+    if(avoid&&norm(x)===norm(avoid))continue;
+    return x;
+  }
+  const lab=(k.label||'tool').toLowerCase();
+  return {tool:'Use the '+lab+' on this page with your own inputs.',table:'Compare the options on this page side by side before you decide.',checklist:'Follow the steps in order and track what’s still missing.',directory:'Browse the full list on this page and open any entry for its source.',none:cap(ws(kw).replace(/\s+[—–|:-]\s+.*$/,''))+': key details and examples on this page.'}[k.kind];
+}
 function descSet(p,kw,k){
+  if(descTopical(p,kw)){const sm=smartMeta(p,kw,k);if(sm)return finish(sm);}
+  return finish(descSetOld(p,kw,k));
+}
+function descSetOld(p,kw,k){
   const LO=135,HI=160,kwl=kw;
   const pool=[...sentences(p.description||''),...p.paragraphs.flatMap(x=>sentences(x))].map(ws).filter(x=>len(x)>=20);
   const cta=ctas(kw,k);
@@ -196,10 +276,10 @@ function descSet(p,kw,k){
         let rest='';
         // prefer cutting at a clause boundary (comma/semicolon) so the sentence doesn't end mid-phrase
         const head=body.length>budget-1?body.slice(0,budget):body;const clause=head.replace(/[,;:][^,;:]*$/,'');
-        if(len(clause)>=budget*0.55) rest=clause;
-        else { rest=clip(body,budget-1); for(let n=0;n<3;n++) rest=rest.replace(/[,;:]?\s+(and|or|to|of|for|with|the|in|on|at|from|by|using|a|an)$/iu,''); }
+        if(clause!==head&&len(clause)>=budget*0.55) rest=clause;
+        else rest='';
         rest=rest.replace(/[\s,;:–—-]+$/u,'');
-        bases.unshift(lead+rest[0].toLowerCase()+rest.slice(1)+'.');
+        if(rest)bases.unshift(lead+rest[0].toLowerCase()+rest.slice(1)+'.');
       }
     }
     else bases.unshift(endStop(cap(kw)));
@@ -234,7 +314,7 @@ function introSet(p,kw,k){
    none:listText?'A quick answer can’t cover everything here: '+listText+'.':'A quick answer can’t show who this applies to or where the details change — that’s what the rest of this page covers.'
   }[k.kind];
   const dup=norm(lead).includes(norm(s2).split(' ').slice(0,5).join(' '));
-  return {text:dup?lead:lead+' '+s2,lead,kept,support:{tool:'Enter your numbers to see your own result — not just the average.',table:k.ref?'Find your exact figure — not a rounded average.':'Compare the options side by side before you decide.',checklist:'Follow the steps in order and track what’s still missing.',directory:'Browse the full list and open any entry for its source and details.',none:'The short answer first, then the details that change it.'}[k.kind]};
+  return {text:dup?lead:lead+' '+s2,lead,kept,support:supportLine(p,kw,k)};
 }
 function jsonLd(title,desc,url){
   const o={'@context':'https://schema.org','@type':'WebPage',name:title};
@@ -296,7 +376,8 @@ function analyze(input){
   const intro=introSet(p,topic,k);
   const sameT=(x,y)=>ws(x).toLowerCase()===ws(y).toLowerCase();
   const titleKeep=!titles.length&&!!ws(p.title);
-  const edit={title:titles.length?titles[0]:(ws(p.title)||topic),titleKeep,alts:titles.slice(1).filter(x=>!ws(p.title)||wordSignature(x)!==wordSignature(p.title)),description:descSet(p,topic,k),h1:topic,support:intro.support,intro:intro.text,jsonld:''};
+  const edit={title:titles.length?titles[0]:(ws(p.title)||topic),titleKeep,alts:titles.slice(1).filter(x=>!ws(p.title)||wordSignature(x)!==wordSignature(p.title)),description:descSet(p,topic,k),h1:collapseRepeats(topic)||topic,support:intro.support,intro:intro.text,jsonld:''};
+  if(norm(edit.support)===norm(edit.description))edit.support=supportLine(p,topic,k,edit.description);
   edit.jsonld=jsonLd(edit.title,edit.description,/^https?:/.test(p.url)?p.url:'');
   const fp=ws(p.paragraphs[0]||'');
   const sig=[];
@@ -323,6 +404,7 @@ function analyze(input){
   else verdict='Lower AI-summary risk: readers can do something here that a summary can’t. Make sure the title, meta and intro say so. Click score '+score+'/100.';
   const kw=topic;
   const h1Ok=startsWithKeyword(edit.h1,kw), metaOk=hasKeyword(edit.description,kw);
+  const metaOkAll=metaOk||coversKeyword(edit.description,kw)||(descTopical(p,kw)&&Math.max(overlapFrac(edit.description,kw),p.h1?overlapFrac(edit.description,ws(p.h1)):0)>=0.5);
   const titleTokensAll=(keywordOf(p).titleTokens)||[];
   const titleTokens=titleTokensAll.filter(w=>!FILLER.has(w));
   const allKept=x=>{const T=new Set(toks(x).map(kwStem));return titleTokens.length>0&&titleTokens.every(w=>T.has(w));};
@@ -334,7 +416,7 @@ function analyze(input){
     keyword:kw,
     title:{keywordPreserved:titleOk,length:len(edit.title),note:tnote(edit.title,titleOk)},
     titleAlts:edit.alts.map(x=>({keywordPreserved:allKept(x),length:len(x),note:tnote(x,allKept(x))})),
-    meta:{keywordPreserved:metaOk||coversKeyword(edit.description,kw),length:len(edit.description),note:((metaOk||coversKeyword(edit.description,kw))?'Keyword preserved':'Keyword missing')+' · '+len(edit.description)+' chars'},
+    meta:{keywordPreserved:metaOkAll,length:len(edit.description),note:(metaOk||coversKeyword(edit.description,kw)?'Keyword preserved':metaOkAll?'Core keywords kept from your original meta':'Keyword missing')+' · '+len(edit.description)+' chars'},
     h1:{keywordPreserved:allKept(edit.h1),note:allKept(edit.h1)?'All title keywords kept':(h1Ok?'Keyword preserved':'Keyword missing')},
     intro:{directAnswerKept:intro.kept,note:intro.kept?'Direct answer kept':'No opening text found'}
   };

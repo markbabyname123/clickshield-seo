@@ -202,3 +202,42 @@ console.log('Click-optimized copy engine checks passed.');
   assert(K.edit.titleKeep&&K.edit.alts.length===0,'keep-current fallback with no punctuation-only alternatives');
   console.log('Word-level title rewrite checks passed (no punctuation-only swaps).');
 }
+
+
+// Regression: meta description, H1 and supporting line are tightened, complete and page-grounded
+{
+  const O=require('./dist/optimize.js');
+  const toks=x=>x.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+  const repeats4=x=>{const t=toks(x),seen=new Set();for(let i=0;i+3<t.length;i++){const g=t.slice(i,i+4).join(' ');if(seen.has(g))return g;seen.add(g);}return null;};
+  const DANGLING=/\b(a|an|the|of|to|for|in|on|at|by|with|and|or|from|using|as|than|that|which|is|are|your|this|into|about|per|via|but)\.?$/i;
+  const lt={mode:'url',url:'https://launchedtodayusa.com/',title:'New Websites Launched Today and New Companies Launched Today USA | LaunchedToday USA',description:'New websites launched today and new companies launched today in the USA. A free daily directory of public product launches and SEC Form D filings, updated from public records.',h1:'New websites launched today and new companies launched today in the USA',h1Count:1,controls:1,words:900,paragraphs:['New websites launched today and new companies launched today in the USA, from public records.']};
+  const gc={mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,controls:3,tables:1,words:900,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.']};
+  const ru={mode:'url',url:'https://launchedtodayusa.com/roundups/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',description:'Daily and weekly roundups of new US startup product launches and SEC Form D filings, with summaries generated from public records.',h1:'Startup roundups',h1Count:1,words:800,paragraphs:['Daily and weekly summaries of new US product launches and SEC Form D offering notices.']};
+  for(const [name,c,keep] of [['lt',lt,/SEC Form D/],['gc',gc,/USDA ingredient density standards/],['ru',ru,/SEC Form D/]]){
+    const r=O.analyze(c),d=r.edit.description;
+    assert.equal(repeats4(d),null,name+': meta repeats a 4+ word phrase: '+d);
+    assert.doesNotMatch(d,DANGLING,name+': meta ends on a dangling word: '+d);
+    assert.doesNotMatch(d,/using USDA\.$/,name+': no "using USDA." fragment');
+    assert(/[.!?]$/.test(d),name+': meta ends as a finished sentence');
+    assert.match(d,keep,name+': meta keeps the concrete detail: '+d);
+    assert(!d.startsWith(r.edit.title),name+': title is not blindly prepended to the meta');
+    assert(r.seo.meta.keywordPreserved,name+': meta badge');
+    assert.doesNotMatch(r.edit.support,/not just the average|short answer first|details that change it/i,name+': supporting line is not boilerplate');
+    const sl=[...r.edit.support].length;assert(sl>=55&&sl<=135,name+': support length '+sl);
+    assert.equal((r.edit.support.match(/[.!?](\s|$)/g)||[]).length,1,name+': support is one sentence');
+  }
+  const L=O.analyze(lt),G=O.analyze(gc);
+  assert.equal(L.edit.description,'New websites & companies launched today in the USA. A free daily directory of public product launches and SEC Form D filings, updated from public records.');
+  assert([...L.edit.description].length>=135&&[...L.edit.description].length<=155);
+  assert.equal(L.edit.h1,'New Websites & Companies Launched Today USA');
+  assert.doesNotMatch(L.edit.h1,/Launched Today.*Launched Today/i);
+  assert.match(L.edit.support,/^Browse .*SEC Form D filings.*public records\.$/);
+  assert.match(G.edit.description,/^Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards\. /);
+  assert([...G.edit.description].length>=135&&[...G.edit.description].length<=155);
+  assert.match(G.edit.support,/USDA ingredient density standards\.$/);
+  assert.match(G.edit.support,/^Convert grams to US cups, tablespoons, teaspoons, and ounces/);
+  // short, unrelated meta still falls back safely and never ends on a fragment
+  const short=O.analyze({mode:'url',title:'Rent by ZIP Code | Rentwise',description:'Rent info.',h1:'Am I overpaying rent in my ZIP code?',paragraphs:['Compare your rent with similar units in your neighborhood.']});
+  assert.doesNotMatch(short.edit.description,DANGLING);
+  console.log('Meta description, H1 and supporting-line regression checks passed (no repeats, no fragments, page-grounded).');
+}
