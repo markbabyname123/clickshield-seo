@@ -26,3 +26,24 @@ const urls=['/','/playbook/',...items.map(([s])=>'/playbook/'+s+'/')];
 fs.writeFileSync(path.join(root,'robots.txt'),'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /workbench/\n\nSitemap: '+BASE+'/sitemap.xml\n');
 fs.writeFileSync(path.join(root,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+BASE+u+'</loc></url>').join('\n')+'\n</urlset>\n');
 console.log('Built hub, '+items.length+' playbooks, robots.txt and sitemap.xml');
+
+// Cache busting: append ?v=<8-char sha256 of file content> to every local .css/.js reference in every HTML page.
+const crypto=require('node:crypto');
+const hashCache=new Map();
+const hashOf=f=>{if(!hashCache.has(f))hashCache.set(f,crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0,8));return hashCache.get(f);};
+function walk(d){return fs.readdirSync(d,{withFileTypes:true}).flatMap(x=>x.isDirectory()?walk(path.join(d,x.name)):[path.join(d,x.name)]);}
+let stamped=0;
+for(const file of walk(root).filter(f=>f.endsWith('.html'))){
+  const src=fs.readFileSync(file,'utf8');
+  const out=src.replace(/\b(href|src)="([^"#?]+\.(?:css|js))(?:\?[^"#]*)?(#[^"]*)?"/g,(m,attr,ref,frag)=>{
+    if(/^(?:[a-z]+:)?\/\//i.test(ref)||/^[a-z][a-z0-9+.-]*:/i.test(ref))return m;
+    const target=ref.startsWith('/')?path.join(root,ref):path.resolve(path.dirname(file),ref);
+    if(!target.startsWith(root)||!fs.existsSync(target))return m;
+    stamped++;
+    return attr+'="'+ref+'?v='+hashOf(target)+(frag||'')+'"';
+  });
+  if(out!==src)fs.writeFileSync(file,out);
+}
+// HTML must always revalidate so browsers never keep a page pointing at old asset hashes.
+fs.writeFileSync(path.join(root,'_headers'),['/','/*.html','/playbook/*','/workbench/*'].map(r=>r+'\n  Cache-Control: public, max-age=0, must-revalidate\n').join('\n'));
+console.log('Cache-busted '+stamped+' local CSS/JS references and wrote _headers');

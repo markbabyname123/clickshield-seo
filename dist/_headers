@@ -1,0 +1,11 @@
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/playbook/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/workbench/*
+  Cache-Control: public, max-age=0, must-revalidate
