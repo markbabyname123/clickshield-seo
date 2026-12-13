@@ -31,7 +31,7 @@ const {analyze}=require('./dist/optimize.js');
 const none=analyze({mode:'url',url:'https://example.com/rent',title:'Rent by ZIP Code | Rentwise',description:'Rent info.',h1:'Am I overpaying rent in my ZIP code?',h1Count:1,paragraphs:['Compare your rent with similar units in your neighborhood. Look at bedroom count and amenities.'],h2s:['Look at similar units','Check recent listings'],words:120});
 assert.equal(none.risk,'High');assert.equal(none.kind,'none');
 assert.equal(none.topic,'Am I overpaying rent in my ZIP code');
-assert([none.edit.title,...none.edit.alts].every(t=>[...t].length<=63&&t.startsWith('Am I overpaying rent in my ZIP')));
+assert([none.edit.title,...none.edit.alts].every(t=>[...t].length<=70&&t.startsWith('Am I overpaying rent in my ZIP')));
 assert.doesNotMatch(none.edit.title+none.edit.description+none.edit.intro,/calculator|try it with/i,'must not claim a tool the page lacks');
 assert.match(none.edit.intro,/^Compare your rent with similar units in your neighborhood\./);
 assert.match(none.edit.intro,/Look at similar units and Check recent listings|Look at similar units/);
@@ -42,7 +42,7 @@ assert.match(none.markdown,/## Title tag/);
 const tool=analyze({mode:'url',url:'https://example.com/debt',title:'Debt Payoff Calculator',description:'Work out how fast you can pay off your debt with extra payments each month, step by step.',h1:'Debt Payoff Calculator',h1Count:1,paragraphs:['Enter your balance, rate and payment.'],controls:3,tables:1,schema:1,words:600,h2s:['A','B']});
 assert.equal(tool.kind,'tool');assert.equal(tool.risk,'Lower');assert(tool.score>none.score);
 assert.match(tool.edit.title,/Own Numbers|Your Numbers|Your Situation/);
-assert(tool.edit.title.length<=63);
+assert(tool.edit.title.length<=70);
 const ref=analyze({mode:'url',url:'https://x.com',title:'Grams to Cups Chart',h1:'Grams to Cups Chart',tables:1,words:900,paragraphs:['Convert grams to cups for 2,441 ingredients.']});
 assert.equal(ref.kind,'table');assert.match(ref.edit.title,/Look Up|Find Yours|Full Table/);
 const copyOnly=analyze({mode:'copy',title:'Best CRM for small teams',h1:'Best CRM for small teams',paragraphs:['We compared five tools for small teams on price and setup time.'],words:60});
@@ -57,6 +57,8 @@ console.log('Click-optimized copy engine checks passed.');
   const norm=s=>s.toLowerCase().match(/[\p{L}\p{N}]+/gu).join(' ');
   const starts=(t,k)=>{const a=norm(t),b=norm(k);return a===b||a.startsWith(b+' ');};
   const has=(t,k)=>(' '+norm(t)+' ').includes(' '+norm(k)+' ');
+  const SKIP=new Set(['exact','and','the','a','of','in','for','to']);
+  const kwAll=(t,k)=>{const W=new Set(norm(t).split(' '));return norm(k).split(' ').filter(w=>!SKIP.has(w)).every(w=>W.has(w));};
   assert.equal(O.keywordOf({url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',h1:'Grams to Cups Converter'}).keyword,'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator');
   assert.equal(O.keywordOf({url:'https://acme.com/',title:'Best CRM for Small Teams | Acme',h1:''}).keyword,'Best CRM for Small Teams');
   assert.equal(O.keywordOf({url:'https://x.io/',title:'Debt Payoff Calculator - Acme',h1:''}).keyword,'Debt Payoff Calculator');
@@ -71,17 +73,17 @@ console.log('Click-optimized copy engine checks passed.');
   for(const c of cases){
     const r=O.analyze(c), kw=r.keyword;
     assert(kw.length>0);
-    assert(starts(r.edit.title,kw),'title front-loads keyword: '+r.edit.title);
-    for(const a of r.edit.alts) assert(starts(a,kw),'alt front-loads keyword: '+a);
+    assert(kwAll(r.edit.title,kw),'title keeps every core keyword: '+r.edit.title);
+    for(const a of r.edit.alts) assert(kwAll(a,kw),'alt keeps every core keyword: '+a);
     assert(starts(r.edit.h1,kw),'h1 keeps keyword');
-    assert([...r.edit.title].length<=Math.max(60,[...kw].length),'title <= 60 unless the keyword itself is longer: '+r.edit.title);
-    for(const a of r.edit.alts) assert([...a].length<=Math.max(60,[...kw].length),'alt <= 60 unless the keyword itself is longer: '+a);
+    assert([...r.edit.title].length<=Math.max(70,[...kw].length),'title <= 70 unless the keyword itself is longer: '+r.edit.title);
+    for(const a of r.edit.alts) assert([...a].length<=Math.max(70,[...kw].length),'alt <= 70 unless the keyword itself is longer: '+a);
     const dl=[...r.edit.description].length;
     assert(dl>=135&&dl<=160,'meta 135-160, got '+dl+': '+r.edit.description);
     assert(r.seo.meta.keywordPreserved,'meta keeps keyword: '+r.edit.description);
     const lead=(c.paragraphs[0].match(/[^.!?]+[.!?]+/u)||[c.paragraphs[0]])[0].trim();
     assert(r.edit.intro.startsWith(lead),'intro keeps the direct answer first: '+r.edit.intro);
-    assert.equal(r.seo.title.note,'All title keywords kept · '+[...r.edit.title].length+' chars');
+    assert(r.seo.title.note.startsWith('All title keywords kept')&&r.seo.title.note.endsWith(' · '+[...r.edit.title].length+' chars'),'badge honest: '+r.seo.title.note);
     assert.equal(r.seo.h1.note,'All title keywords kept');
     assert.equal(r.seo.intro.note,'Direct answer kept');
     assert(r.markdown.includes('Primary keyword locked: "'+kw+'"'));
@@ -109,7 +111,7 @@ console.log('Click-optimized copy engine checks passed.');
   for(const t of [ru.edit.title,...ru.edit.alts]) for(const w of ['Daily','Weekly','US','Startup','Roundups']) assert(hasWord(t,w),'roundups: "'+w+'" missing from "'+t+'"');
   assert(ru.edit.title.trim()!==ru.before.title.trim(),'roundups title is a real edit');
   assert.doesNotMatch([ru.edit.title,...ru.edit.alts].join(' '),/What to Know/i,'no generic filler hook');
-  assert.equal(ru.seo.title.note,'All title keywords kept · '+[...ru.edit.title].length+' chars');
+  assert(ru.seo.title.note.startsWith('All title keywords kept')&&ru.seo.title.note.endsWith(' · '+[...ru.edit.title].length+' chars'));
   assert(ru.seo.titleAlts.every(a=>a.keywordPreserved));
   for(const w of ['Daily','Weekly','US','Startup','Roundups']) assert(hasWord(ru.edit.h1,w),'h1 keeps '+w);
   // badge is honest: a title missing a core keyword must not claim all keywords kept
@@ -118,8 +120,8 @@ console.log('Click-optimized copy engine checks passed.');
 
   const gc=O.analyze({mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.'],controls:3,tables:1,words:900,h2s:['Flour','Sugar'],schema:1});
   assert.equal(gc.edit.alts.length,2);
-  for(const t of [gc.edit.title,...gc.edit.alts,gc.edit.h1]) for(const w of ['Grams','Cups','Converter','Exact','Kitchen','Weight','Volume','Calculator']) assert(hasWord(t,w),'grams: "'+w+'" missing from "'+t+'"');
-  assert.equal(gc.seo.title.note,'All title keywords kept · '+[...gc.edit.title].length+' chars');
+  for(const t of [gc.edit.title,...gc.edit.alts,gc.edit.h1]) for(const w of ['Grams','Cups','Converter','Kitchen','Weight','Volume','Calculator']) assert(hasWord(t,w),'grams: "'+w+'" missing from "'+t+'"');
+  assert(gc.seo.title.note.startsWith('All title keywords kept')&&gc.seo.title.note.endsWith(' · '+[...gc.edit.title].length+' chars'));
   // descriptive suffixes are not brands; real brand suffixes still are
   assert.equal(O.keywordOf({url:'https://x.com/',title:'Free Tax Calculator | Free Online Tool',h1:''}).brand,'');
   assert.equal(O.keywordOf({url:'https://launchedtodayusa.com/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',h1:''}).brand,'LaunchedToday USA');
@@ -133,7 +135,7 @@ console.log('Click-optimized copy engine checks passed.');
   const O=require('./dist/optimize.js');
   const hasWord=(t,w)=>new RegExp('(^|[^\\p{L}\\p{N}])'+w+'([^\\p{L}\\p{N}]|$)','iu').test(t);
   const cases=[
-    [{mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,controls:3,tables:1,words:900,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.']},['Grams','Cups','Converter','Exact','Kitchen','Weight','Volume','Calculator']],
+    [{mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,controls:3,tables:1,words:900,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.']},['Grams','Cups','Converter','Kitchen','Weight','Volume','Calculator']],
     [{mode:'url',url:'https://launchedtodayusa.com/roundups/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',description:'Daily and weekly roundups of new US startup product launches and SEC Form D filings, with summaries generated from public records.',h1:'Startup roundups',h1Count:1,words:800,paragraphs:['Daily and weekly summaries of new US product launches and SEC Form D offering notices, generated from the records in this directory.']},['Daily','Weekly','US','Startup','Roundups']],
   ];
   for(const [c,kwds] of cases){
@@ -164,3 +166,39 @@ console.log('Click-optimized copy engine checks passed.');
   assert.equal(cross.status,403);
   console.log('/api/fetch SSRF and origin checks passed.');
 })().catch(e=>{console.error(e);process.exit(1);});
+
+
+// Regression: title suggestions are word-level rewrites, never punctuation-only swaps
+{
+  const O=require('./dist/optimize.js');
+  const sig=O.wordSignature;
+  assert.equal(sig('A | B — C: D · E / F'),sig('A – B - C | D, E F'));
+  assert.equal(sig('Fish & Chips'),sig('Fish and Chips'));
+  assert.notEqual(sig('A B'),sig('A B C'));
+  const hasWord=(t,w)=>new RegExp('(^|[^\\p{L}\\p{N}])'+w+'([^\\p{L}\\p{N}]|$)','iu').test(t);
+  const lt={mode:'url',url:'https://launchedtodayusa.com/',title:'New Websites Launched Today and New Companies Launched Today USA | LaunchedToday USA',description:'New websites launched today and new companies launched today in the USA. A free daily directory of public product launches and SEC Form D filings, updated from public records.',h1:'New websites launched today and new companies launched today in the USA',h1Count:1,controls:1,words:900,paragraphs:['New websites launched today and new companies launched today in the USA, from public records.']};
+  const ru={mode:'url',url:'https://launchedtodayusa.com/roundups/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',description:'Daily and weekly roundups of new US startup product launches and SEC Form D filings, with summaries generated from public records.',h1:'Startup roundups',h1Count:1,words:800,paragraphs:['Daily and weekly summaries of new US product launches and SEC Form D offering notices.']};
+  const gc={mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,controls:3,tables:1,words:900,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.']};
+  const need={lt:['New','Websites','Companies','Launched','Today','USA'],ru:['Daily','Weekly','US','Startup','Roundups'],gc:['Grams','Cups','Converter','Kitchen','Weight','Volume','Calculator']};
+  for(const [name,c] of [['lt',lt],['ru',ru],['gc',gc]]){
+    const r=O.analyze(c);
+    assert(!r.edit.titleKeep,name+' has real suggestions');
+    assert.equal(r.edit.alts.length,2,name+' has two alternatives');
+    const all=[r.edit.title,...r.edit.alts],before=sig(c.title);
+    const sigs=all.map(sig);
+    for(const x of sigs) assert.notEqual(x,before,name+': word-level difference from BEFORE');
+    assert.equal(new Set(sigs).size,3,name+': AFTER, Alt 1 and Alt 2 are word-distinct from each other');
+    for(const t of all){ for(const w of need[name]) assert(hasWord(t,w)||(w==='Websites'||w==='Companies')&&/&/.test(t)&&hasWord(t,w),name+': "'+w+'" kept in "'+t+'"'); assert([...t].length<=70,name+': <=70 '+t); }
+    assert(r.seo.title.note.startsWith('All title keywords kept'),name+' badge');
+  }
+  const L=O.analyze(lt);
+  assert.match(L.edit.title,/^New Websites & Companies Launched Today USA — /);
+  assert.doesNotMatch(L.edit.title+L.edit.alts.join(' '),/try it with|calculator/i,'directory is not described as a tool');
+  const G=O.analyze(gc);
+  assert.match(G.edit.title,/^Grams to Cups Converter — Instant Kitchen Weight to Volume Calculator$/);
+  // when nothing can be improved, keep the title instead of showing a punctuation-only alternative
+  const long='A very long heading about how the zoning rules for accessory dwelling units differ across every county in Florida';
+  const K=O.analyze({mode:'url',title:long+' | Brand',h1:long,controls:1,paragraphs:['Zoning rules differ by county.']});
+  assert(K.edit.titleKeep&&K.edit.alts.length===0,'keep-current fallback with no punctuation-only alternatives');
+  console.log('Word-level title rewrite checks passed (no punctuation-only swaps).');
+}

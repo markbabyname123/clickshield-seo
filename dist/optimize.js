@@ -55,10 +55,13 @@ function keywordOf(p){
   } else kw=tc||hc||hostOf(p.url)||'This page';
   return {keyword:kw,brand:t.brand||'',brandSep,titleCore:tc,titleTokens:[...new Set(contentToks(tc||hc))]};
 }
+const DIRISH=/\b(directory|directories|listings?|roundups?|archive|index|launch(?:ed|es)?|startups?|companies|filings)\b/i;
 const TOOL_WORDS=[['calculator','Calculator'],['converter','Converter'],['estimator','Estimator'],['generator','Generator'],['checker','Checker'],['finder','Finder'],['lookup','Lookup'],['tracker','Tracker'],['chart','Chart'],['planner','Planner'],['quiz','Quiz']];
 function detectKind(p,topic){
   const tl=topic.toLowerCase(),low=(topic+' '+ws(p.title)).toLowerCase();
   const word=TOOL_WORDS.find(([k])=>tl.includes(k))||TOOL_WORDS.find(([k])=>low.includes(k));
+  const dirPage=DIRISH.test(low+' '+ws(p.description)+' '+ws(p.h1));
+  if(!word&&dirPage&&(p.controls>0||p.tables>0))return {kind:'directory',label:'Directory',word:false};
   if(p.controls>0)return {kind:'tool',label:word?word[1]:'Interactive Tool',word:!!word};
   if(p.tables>0)return {kind:'table',label:word?word[1]:'Comparison Table',word:!!word,ref:!!word};
   if(p.lists>0)return {kind:'checklist',label:'Checklist',word:false};
@@ -68,57 +71,89 @@ const norm=s=>toks(s).join(' ');
 // true when the exact keyword phrase (whole words, any case) starts the text
 function startsWithKeyword(text,kw){const a=norm(text),b=norm(kw);return !!b&&(a===b||a.startsWith(b+' '));}
 function hasKeyword(text,kw){const a=' '+norm(text)+' ',b=norm(kw);return !!b&&a.includes(' '+b+' ');}
-const LISTY=/\b(roundups?|directory|directories|list|lists|listings|archive|index|launches|rankings?)\b/i;
+const LISTY=/\b(roundups?|directory|directories|list|lists|listings|archive|index|launch(?:ed|es)?|rankings?)\b/i;
+const FILLER=new Set(['exact','ultimate','definitive']);
+// Word-level signature: lowercase, punctuation and separators removed, "&" read as "and".
+// Two titles with the same signature differ only by punctuation and are never offered as different edits.
+function wordSignature(x){return ws(String(x==null?'':x).toLowerCase().replace(/&/g,' and ').replace(/[^\p{L}\p{N}\s]+/gu,' ')).replace(/\s+/g,' ').trim();}
+// "A X Launched Today and A Y Launched Today USA" -> "A X & Y Launched Today USA" (every unique keyword kept)
+function collapseRepeats(core){
+  const t=ws(core).split(' ');
+  const i=t.findIndex(w=>/^(and|&)$/i.test(w));
+  if(i<1||i>=t.length-1)return null;
+  const L=t.slice(0,i),R=t.slice(i+1),lo=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  let pre=0;while(pre<L.length-1&&pre<R.length-1&&lo(L[pre])===lo(R[pre]))pre++;
+  const P=L.slice(0,pre),L2=L.slice(pre),R2=R.slice(pre);
+  for(let k=Math.min(L2.length-1,4);k>=1;k--){
+    const S=L2.slice(L2.length-k);
+    if(S.every(w=>KW_STOP.has(lo(w))))continue;
+    for(let idx=1;idx+k<=R2.length;idx++){
+      if(S.every((w,j)=>lo(w)===lo(R2[idx+j]))){
+        const out=[...P,...L2.slice(0,L2.length-k),'&',...R2.slice(0,idx),...S,...R2.slice(idx+k)].join(' ');
+        if(len(out)<=len(core)-8)return out;
+      }
+    }
+  }
+  return null;
+}
+const dropFiller=x=>ws(x.split(' ').filter(w=>!FILLER.has(w.toLowerCase().replace(/[^\p{L}]/gu,''))).join(' ')).replace(/\s+([—–|:·-])\s+(?=[—–|:·-]\s)/gu,' ');
+const swapFiller=(x,word)=>x.split(' ').map(w=>FILLER.has(w.toLowerCase().replace(/[^\p{L}]/gu,''))?word:w).join(' ');
+const hasFiller=x=>x.split(' ').some(w=>FILLER.has(w.toLowerCase().replace(/[^\p{L}]/gu,'')));
+function pageText(p){return (ws(p.title)+' '+ws(p.description)+' '+ws(p.h1)+' '+(p.paragraphs||[]).slice(0,3).join(' ')).toLowerCase();}
 function hooks(k,p,kw){
-  const listy=LISTY.test(kw+' '+ws(p&&p.title)+' '+ws(p&&p.h1));
-  if(listy&&k.kind!=='tool')return ['Browse the Full List & Links','Browse Every Entry','Full List with Links','See Every Entry','Browse the List'];
+  const text=pageText(p||{});
+  const dirish=k.kind==='directory'||(LISTY.test(kw+' '+ws(p&&p.title)+' '+ws(p&&p.h1))&&!(k.kind==='tool'&&k.word));
+  if(dirish&&k.kind!=='tool'||k.kind==='directory'){
+    const lk=/\blaunch/i.test(kw);
+    const out=lk?['Browse Live Launches','Updated Daily','See Every Live Launch',"Browse Today’s List"]:['Browse the Full List & Links','Browse Every Entry','Full List with Links','See Every Entry','Browse the List'];
+    const fresh=/\b(daily|today|updated|latest|live|new)\b/.test(text)&&!/\bdaily\b/i.test(kw);
+    return out.filter(h=>h!=='Updated Daily'||fresh);
+  }
   return {
    tool:['Try It With Your Own Numbers','Instant Result for Your Own Numbers','Plug In Your Own Inputs','Your Result, Instantly','Use Your Own Inputs'],
    table:k.ref?['Look Up Your Exact Number','Find Yours in Seconds','Quick Lookup and Full Table','The Full Table']:['Side-by-Side Comparison','Compare Your Options','See How the Numbers Differ','Compared'],
    checklist:['A Step-by-Step Checklist','What to Do, in Order','Follow the Steps','A Checklist'],
    none:['With Examples and Key Details','Key Details and Examples','Examples, Details and Exceptions','Details and Examples','Key Details']
-  }[k.kind];
+  }[k.kind]||[];
 }
-// Keep every core keyword from the original title. Prefer the original title when it is already
-// 50–60 characters and strong; otherwise keep the full keyword phrase and add a concise,
-// page-grounded hook only if it fits. Brand suffix is kept when it fits.
-const normTitle=s=>ws(s).toLowerCase();
-// Title suggestions: keep every core keyword, and never return the current title unchanged as an "edit".
+// Title suggestions are word-level rewrites only: every unique core keyword stays (weak filler such as "Exact" may be
+// tightened), repeated phrases are collapsed, and separator-only swaps are never offered.
 function titleSet(kw,brand,k,p,brandSep){
   p=p||{};
-  const orig=ws(p.title), ol=len(orig);
-  const H=hooks(k,p,kw);
-  const kept=x=>{const T=new Set(toks(x).map(kwStem));return contentToks(kw).every(w=>T.has(w));};
-  const cands=[];
-  const push=(x,kind)=>{x=ws(x);if(!x||!kept(x))return;if(normTitle(x)===normTitle(orig))return;if(cands.some(c=>normTitle(c.text)===normTitle(x)))return;cands.push({text:x,kind});};
-  // 1) original title with tightened punctuation (separator change), only if it differs
-  const om=/^(.+?)(\s+(?:—|–|\||·|:)\s+)(.+)$/u.exec(orig);
-  const punct=[];
-  if(om)for(const sep of [': ',' | ',' – ',' — ']){const x=ws(om[1]+sep+om[3]);if(kept(x)&&normTitle(x)!==normTitle(orig)&&!punct.includes(x))punct.push(x);}
-  // 2) keyword phrase + concrete, page-grounded hook
-  const hooked=[];
-  for(const h of H)for(const sep of [' — ',': ',' | ']){const x=kw+sep+h;if(len(x)<=65){hooked.push(x);break;}}
-  // 3) short click signals that keep all keywords
-  const sig=[];
-  const year=new Date().getUTCFullYear();
-  if(k.kind==='tool'&&!/\binteractive\b/i.test(kw))sig.push(kw+' (Interactive)');
-  if(!new RegExp('\\b'+year+'\\b').test(orig))sig.push(kw+' ('+year+')');
-  if(k.kind==='tool'&&!/\bfree\b/i.test(kw))sig.push('Free '+kw);
-  // ordering
-  const origStrong=ol>=50&&ol<=70;
-  const order=[];
-  order.push(...hooked);
-  if(origStrong&&punct.length&&len(punct[0])<=68)order.push(punct[0]);
-  if(brand&&len(kw+(brandSep||' · ')+brand)<=65)order.push(kw+(brandSep||' · ')+brand);
-  order.push(...punct);
-  order.push(...sig.filter(x=>len(x)<=68));
-  order.push(kw);
-  for(const x of order)push(x,'x');
-  // make sure we have 3 distinct candidates
-  for(const h of ['Full Details','Explained','Overview'])if(cands.length<3&&len(kw+' | '+h)<=70)push(kw+' | '+h,'f');
-  const m=/^(.+?)(\s+(?:—|–|\||·|:)\s+)(.+)$/u.exec(kw);
-  if(cands.length<3&&m)for(const sep of [': ',' | ',' – ',' — ']){if(cands.length>=3)break;const x=ws(m[1]+sep+m[3]);if(!cands.some(c=>c.text===x)&&kept(x)&&normTitle(x)!==normTitle(orig))cands.push({text:x,kind:'punct'});}
-  return cands.slice(0,3).map(c=>c.text);
+  const MAX=70,orig=ws(p.title),origSig=wordSignature(orig);
+  const need=contentToks(kw).filter(w=>!FILLER.has(w));
+  const kept=x=>{const T=new Set(toks(x).map(kwStem));return need.every(w=>T.has(w));};
+  const text=pageText(p),year=new Date().getUTCFullYear();
+  const core=ws(kw);
+  const col=collapseRepeats(core);
+  const tight=x=>len(x)>58?x.replace(/\s+and\s+/gi,' & '):x;
+  const bases=[];const addBase=x=>{x=ws(x);if(x&&!bases.includes(x))bases.push(x);};
+  if(col)addBase(col);addBase(tight(core));addBase(core);
+  const nf=hasFiller(core)?dropFiller(core):'';
+  if(nf)addBase(nf);
+  const chosen=[],sigs=new Set([origSig]);
+  const push=x=>{x=ws(x);if(!x||len(x)>MAX||!kept(x))return;const sg=wordSignature(x);if(!sg||sigs.has(sg))return;sigs.add(sg);chosen.push(x);};
+  // 1) concrete, page-grounded hooks on the tightest base that fits
+  for(const h of hooks(k,p,kw))for(const b of bases){const x=b+' — '+h;if(len(x)<=MAX){push(x);break;}}
+  // 2) tightened phrase with the brand (shortened when a word like "USA" is already in the title)
+  if(brand){
+    for(const b of bases){
+      const inB=new Set(toks(b));const bw=brand.split(' ').filter(w=>!inB.has(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')));
+      const bs=bw.length?bw.join(' '):brand;
+      for(const cand of [b+(brandSep||' | ')+brand,b+(brandSep||' | ')+bs])if(len(cand)<=MAX&&wordSignature(cand)!==origSig&&(col||cand!==orig)){push(cand);}
+      if(chosen.length>=3)break;
+    }
+  }
+  // 3) concrete value words, only when the page itself supports them
+  const instant=k.kind==='tool'&&/\binstant/.test(text);
+  if(instant)for(const b of bases){if(hasFiller(b)){push(swapFiller(b,'Instant'));}}
+  for(const b of (nf?[nf]:bases)){if(!new RegExp('\\b'+year+'\\b').test(orig))push(b+' ('+year+')');}
+  if(instant&&nf)push('Instant '+nf);
+  if(k.kind==='tool'&&/\bfree\b/.test(text)&&!/\bfree\b/i.test(core))push('Free '+(nf||core));
+  if(k.kind==='tool'&&!/\binteractive\b/i.test(core))for(const b of (nf?[nf]:bases))push(b+' (Interactive)');
+  // 4) pure tightening (drop weak filler, collapse repeats) when still short of three
+  for(const b of bases)push(b);
+  return chosen.slice(0,3);
 }
 
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
@@ -128,6 +163,7 @@ function ctas(kw,k){
    tool:['Enter your own numbers on this page for an instant result.','Use the '+((k.label||'tool').toLowerCase())+' on this page with your own inputs to see the result that fits your situation.','Try different inputs on this page to compare the results side by side.'],
    table:k.ref?['Find your exact figure in the full table on this page.','Look up your own value in the complete table on this page.','See every value in the full table on this page.']:['Compare the options side by side in the table on this page.','See how the options on this page differ, side by side.','Check the side-by-side comparison on this page before you decide.'],
    checklist:['Follow the step-by-step checklist on this page.','Work through each step on this page in order.','Use the checklist on this page to track what is still missing.'],
+   directory:['Browse the full list and open every entry on this page.','Search the directory and follow each link to the source.','See every entry, with links, on this page.'],
    none:['See what the quick answer leaves out and who it applies to.','Read the details that change the answer for your situation.','See the specifics and exceptions that a quick answer skips.']
   }[k.kind];
 }
@@ -194,10 +230,11 @@ function introSet(p,kw,k){
    tool:'Use the '+lab+' on this page to see the result for your own numbers — a general answer can’t account for your situation.',
    table:k.ref?'Find your exact figure in the table on this page instead of settling for a rounded average.':'The table on this page puts the options side by side so you can see where they differ and which one fits your situation.',
    checklist:'Work through the steps in order and note anything still missing before you move on.',
+   directory:'Browse the full list on this page and open each entry to see the source and details.',
    none:listText?'A quick answer can’t cover everything here: '+listText+'.':'A quick answer can’t show who this applies to or where the details change — that’s what the rest of this page covers.'
   }[k.kind];
   const dup=norm(lead).includes(norm(s2).split(' ').slice(0,5).join(' '));
-  return {text:dup?lead:lead+' '+s2,lead,kept,support:{tool:'Enter your numbers to see your own result — not just the average.',table:k.ref?'Find your exact figure — not a rounded average.':'Compare the options side by side before you decide.',checklist:'Follow the steps in order and track what’s still missing.',none:'The short answer first, then the details that change it.'}[k.kind]};
+  return {text:dup?lead:lead+' '+s2,lead,kept,support:{tool:'Enter your numbers to see your own result — not just the average.',table:k.ref?'Find your exact figure — not a rounded average.':'Compare the options side by side before you decide.',checklist:'Follow the steps in order and track what’s still missing.',directory:'Browse the full list and open any entry for its source and details.',none:'The short answer first, then the details that change it.'}[k.kind]};
 }
 function jsonLd(title,desc,url){
   const o={'@context':'https://schema.org','@type':'WebPage',name:title};
@@ -258,8 +295,8 @@ function analyze(input){
   const titles=titleSet(topic,brand,k,p,brandSep);
   const intro=introSet(p,topic,k);
   const sameT=(x,y)=>ws(x).toLowerCase()===ws(y).toLowerCase();
-  const titleKeep=!titles.length||(!!ws(p.title)&&titles.every(x=>sameT(x,p.title)));
-  const edit={title:titles.length?titles[0]:ws(p.title),titleKeep,alts:titles.slice(1).filter(x=>!ws(p.title)||!sameT(x,p.title)),description:descSet(p,topic,k),h1:topic,support:intro.support,intro:intro.text,jsonld:''};
+  const titleKeep=!titles.length&&!!ws(p.title);
+  const edit={title:titles.length?titles[0]:(ws(p.title)||topic),titleKeep,alts:titles.slice(1).filter(x=>!ws(p.title)||wordSignature(x)!==wordSignature(p.title)),description:descSet(p,topic,k),h1:topic,support:intro.support,intro:intro.text,jsonld:''};
   edit.jsonld=jsonLd(edit.title,edit.description,/^https?:/.test(p.url)?p.url:'');
   const fp=ws(p.paragraphs[0]||'');
   const sig=[];
@@ -286,11 +323,13 @@ function analyze(input){
   else verdict='Lower AI-summary risk: readers can do something here that a summary can’t. Make sure the title, meta and intro say so. Click score '+score+'/100.';
   const kw=topic;
   const h1Ok=startsWithKeyword(edit.h1,kw), metaOk=hasKeyword(edit.description,kw);
-  const titleTokens=(keywordOf(p).titleTokens)||[];
+  const titleTokensAll=(keywordOf(p).titleTokens)||[];
+  const titleTokens=titleTokensAll.filter(w=>!FILLER.has(w));
   const allKept=x=>{const T=new Set(toks(x).map(kwStem));return titleTokens.length>0&&titleTokens.every(w=>T.has(w));};
   const missing=x=>{const T=new Set(toks(x).map(kwStem));return titleTokens.filter(w=>!T.has(w));};
+  const tightened=x=>{const T=new Set(toks(x).map(kwStem));return titleTokensAll.filter(w=>FILLER.has(w)&&!T.has(w));};
   const titleOk=allKept(edit.title);
-  const tnote=(x,ok)=>(ok?'All title keywords kept':'Missing: '+missing(x).join(', '))+' · '+len(x)+' chars';
+  const tnote=(x,ok)=>(ok?'All title keywords kept':'Missing: '+missing(x).join(', '))+(ok&&tightened(x).length?' (tightened “'+tightened(x).join('”, “')+'”)':'')+' · '+len(x)+' chars';
   const seo={
     keyword:kw,
     title:{keywordPreserved:titleOk,length:len(edit.title),note:tnote(edit.title,titleOk)},
@@ -317,6 +356,6 @@ function toMarkdown(r){
   r.recommendations.forEach((x,i)=>{L.push((i+1)+'. **'+x.title+'** — '+x.detail);if(x.copy)L.push('   '+FENCE,'   '+x.copy.split('\n').join('\n   '),'   '+FENCE);});
   return L.join('\n');
 }
-const api={analyze,keywordOf,detectKind,sentences,words};
+const api={analyze,keywordOf,detectKind,sentences,words,wordSignature,collapseRepeats};
 if(typeof module!=='undefined')module.exports=api;else root.ClickOptimize=api;
 })(globalThis);
