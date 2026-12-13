@@ -82,29 +82,45 @@ function hooks(k,p,kw){
 // Keep every core keyword from the original title. Prefer the original title when it is already
 // 50–60 characters and strong; otherwise keep the full keyword phrase and add a concise,
 // page-grounded hook only if it fits. Brand suffix is kept when it fits.
+const normTitle=s=>ws(s).toLowerCase();
+// Title suggestions: keep every core keyword, and never return the current title unchanged as an "edit".
 function titleSet(kw,brand,k,p,brandSep){
   p=p||{};
-  const MAX=60,orig=ws(p.title),ol=len(orig);
-  const H=hooks(k,p,kw),seps=[' — ',': '];
+  const orig=ws(p.title), ol=len(orig);
+  const H=hooks(k,p,kw);
   const kept=x=>{const T=new Set(toks(x).map(kwStem));return contentToks(kw).every(w=>T.has(w));};
-  const list=[],add=x=>{x=ws(x);if(x&&!list.some(y=>norm(y)===norm(x))&&kept(x))list.push(x);};
+  const cands=[];
+  const push=(x,kind)=>{x=ws(x);if(!x||!kept(x))return;if(normTitle(x)===normTitle(orig))return;if(cands.some(c=>normTitle(c.text)===normTitle(x)))return;cands.push({text:x,kind});};
+  // 1) original title with tightened punctuation (separator change), only if it differs
+  const om=/^(.+?)(\s+(?:—|–|\||·|:)\s+)(.+)$/u.exec(orig);
+  const punct=[];
+  if(om)for(const sep of [': ',' | ',' – ',' — ']){const x=ws(om[1]+sep+om[3]);if(kept(x)&&normTitle(x)!==normTitle(orig)&&!punct.includes(x))punct.push(x);}
+  // 2) keyword phrase + concrete, page-grounded hook
   const hooked=[];
-  for(const h of H)for(const sep of seps){const x=kw+sep+h;if(len(x)<=MAX){hooked.push(x);break;}}
-  const withBrand=brand&&len(kw+(brandSep||' · ')+brand)<=MAX?kw+(brandSep||' · ')+brand:'';
-  const origGood=orig&&ol>=40&&ol<=MAX&&kept(orig);
-  if(orig&&ol>=50&&ol<=MAX&&kept(orig))add(orig);
-  for(const x of hooked)add(x);
-  if(withBrand)add(withBrand);
-  if(origGood)add(orig);
-  add(kw);
-  // last resort fillers that never drop keywords
-  for(const h of ['Full Details','Overview'])if(list.length<3&&len(kw+' — '+h)<=MAX)add(kw+' — '+h);
-  if(list.length<3){
-    const m=/^(.+?)(\s+(?:—|–|\||·|:)\s+)(.+)$/u.exec(kw);
-    if(m)for(const sep of [': ', ' | ', ' – ', ' — ']){if(list.length>=3)break;const x=ws(m[1]+sep+m[3]);if(!list.includes(x)&&kept(x))list.push(x);}
-  }
-  return list.slice(0,3);
+  for(const h of H)for(const sep of [' — ',': ',' | ']){const x=kw+sep+h;if(len(x)<=65){hooked.push(x);break;}}
+  // 3) short click signals that keep all keywords
+  const sig=[];
+  const year=new Date().getUTCFullYear();
+  if(k.kind==='tool'&&!/\binteractive\b/i.test(kw))sig.push(kw+' (Interactive)');
+  if(!new RegExp('\\b'+year+'\\b').test(orig))sig.push(kw+' ('+year+')');
+  if(k.kind==='tool'&&!/\bfree\b/i.test(kw))sig.push('Free '+kw);
+  // ordering
+  const origStrong=ol>=50&&ol<=70;
+  const order=[];
+  order.push(...hooked);
+  if(origStrong&&punct.length&&len(punct[0])<=68)order.push(punct[0]);
+  if(brand&&len(kw+(brandSep||' · ')+brand)<=65)order.push(kw+(brandSep||' · ')+brand);
+  order.push(...punct);
+  order.push(...sig.filter(x=>len(x)<=68));
+  order.push(kw);
+  for(const x of order)push(x,'x');
+  // make sure we have 3 distinct candidates
+  for(const h of ['Full Details','Explained','Overview'])if(cands.length<3&&len(kw+' | '+h)<=70)push(kw+' | '+h,'f');
+  const m=/^(.+?)(\s+(?:—|–|\||·|:)\s+)(.+)$/u.exec(kw);
+  if(cands.length<3&&m)for(const sep of [': ',' | ',' – ',' — ']){if(cands.length>=3)break;const x=ws(m[1]+sep+m[3]);if(!cands.some(c=>c.text===x)&&kept(x)&&normTitle(x)!==normTitle(orig))cands.push({text:x,kind:'punct'});}
+  return cands.slice(0,3).map(c=>c.text);
 }
+
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
 const endStop=s=>/[.!?]$/u.test(s)?s:s+'.';
 function ctas(kw,k){
@@ -241,7 +257,9 @@ function analyze(input){
   const k=detectKind(p,topic);
   const titles=titleSet(topic,brand,k,p,brandSep);
   const intro=introSet(p,topic,k);
-  const edit={title:titles[0],alts:titles.slice(1),description:descSet(p,topic,k),h1:topic,support:intro.support,intro:intro.text,jsonld:''};
+  const sameT=(x,y)=>ws(x).toLowerCase()===ws(y).toLowerCase();
+  const titleKeep=!titles.length||(!!ws(p.title)&&titles.every(x=>sameT(x,p.title)));
+  const edit={title:titles.length?titles[0]:ws(p.title),titleKeep,alts:titles.slice(1).filter(x=>!ws(p.title)||!sameT(x,p.title)),description:descSet(p,topic,k),h1:topic,support:intro.support,intro:intro.text,jsonld:''};
   edit.jsonld=jsonLd(edit.title,edit.description,/^https?:/.test(p.url)?p.url:'');
   const fp=ws(p.paragraphs[0]||'');
   const sig=[];
@@ -291,7 +309,7 @@ function toMarkdown(r){
   const L=[];
   L.push('# Click-optimized copy for '+(r.url||r.topic),'');
   if(r.seo)L.push('Primary keyword locked: "'+r.seo.keyword+'"','');
-  L.push('## Title tag',r.edit.title,'',...(r.seo?['SEO-safe: '+r.seo.title.note]:[]),'','Alternatives:',...r.edit.alts.map(a=>'- '+a),'');
+  L.push('## Title tag',r.edit.titleKeep?'Keep current title — already strong: '+r.edit.title:r.edit.title,'',...(r.seo?['SEO-safe: '+r.seo.title.note]:[]),'','Alternatives:',...r.edit.alts.map(a=>'- '+a),'');
   L.push('## Meta description',r.edit.description,...(r.seo?['SEO-safe: '+r.seo.meta.note]:[]),'');
   L.push('## H1 and supporting line','# '+r.edit.h1,r.edit.support,...(r.seo?['SEO-safe: '+r.seo.h1.note]:[]),'');
   L.push('## Opening copy',r.edit.intro,...(r.seo?['SEO-safe: '+r.seo.intro.note]:[]),'');

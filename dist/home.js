@@ -69,7 +69,11 @@ function render(r){
   const all=el('button',{type:'button',class:'copyall',text:'Copy full edited version'});all.addEventListener('click',()=>copy(r.markdown,all));
   const S=r.seo||null;
   const alts=el('div',{class:'alts'},r.edit.alts.map((a,i)=>el('div',{class:'alt'},el('span',{class:'alttext',text:a}),el('div',{class:'altfoot'},el('span',{class:'seo'+(S&&!S.titleAlts[i].keywordPreserved?' warn':''),text:(S&&S.titleAlts[i].note)||([...a].length+' chars')}),cpBtn(a)))));
-  const titleBlk=ba('Title tag',r.before.title,r.edit.title,true,S?[{text:S.title.note,ok:S.title.keywordPreserved}]:[]);titleBlk.append(el('p',{class:'t',style:'font-size:.82rem;color:#5f6368;margin-top:10px',text:'Two alternatives to test:'}),alts);
+  let titleBlk;
+  if(r.edit.titleKeep){
+    const bb=ws(r.before.title);
+    titleBlk=el('div',{class:'blk'},el('h3',{text:'Title tag'}),el('div',{class:'ba'},el('div',{class:'cell before'},el('span',{class:'t',text:'Current'+(bb?' · '+[...bb].length+' characters':'')}),el('p',{text:bb||'Not found on the page'})),el('div',{class:'cell after'},el('span',{class:'seo',text:'Keep current title — already strong'}),el('p',{text:'No change suggested: the current title already carries its core keywords and no distinct keyword-preserving improvement was found.'}))));
+  } else titleBlk=ba('Title tag',r.before.title,r.edit.title,true,S?[{text:S.title.note,ok:S.title.keywordPreserved}]:[]);if(r.edit.alts.length)titleBlk.append(el('p',{class:'t',style:'font-size:.82rem;color:#5f6368;margin-top:10px',text:r.edit.alts.length>1?'Two alternatives to test:':'Alternative to test:'}),alts);
   const h1Blk=ba('H1 and supporting line',r.before.h1,r.edit.h1+'\n'+r.edit.support,false,S?[{text:S.h1.note,ok:S.h1.keywordPreserved}]:[]);
   const introBlk=ba('Opening copy (above the fold)',r.before.intro,r.edit.intro,false,S?[{text:S.intro.note,ok:S.intro.directAnswerKept}]:[]);
   const recs=el('ul',{class:'recs'},r.recommendations.map(x=>el('li',{class:'rec'},el('strong',{text:x.title}),el('p',{text:x.detail}),x.copy?el('pre',{text:x.copy}):null,x.copy?cpBtn(x.copy):null)));

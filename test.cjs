@@ -94,7 +94,7 @@ console.log('Click-optimized copy engine checks passed.');
   // long keyword is never trimmed just to fit a hook
   const long='A very long heading about how the zoning rules for accessory dwelling units differ across every county in Florida';
   const L=O.analyze({mode:'url',title:long+' | Brand',h1:long,controls:1,paragraphs:['Zoning rules differ by county and by the size of the lot involved here.']});
-  assert.equal(L.keyword,long);assert.equal(L.edit.title,long);
+  assert.equal(L.keyword,long);assert(L.edit.title.startsWith(long),'long keyword kept at the front: '+L.edit.title);
   console.log('SEO-safe keyword lock-in, title/meta length guardrails, and direct-answer retention checks passed.');
 }
 
@@ -107,7 +107,7 @@ console.log('Click-optimized copy engine checks passed.');
   assert.equal(ru.keyword,'Daily and Weekly US Startup Roundups','richer title beats the vaguer H1');
   assert.equal(ru.edit.alts.length,2);
   for(const t of [ru.edit.title,...ru.edit.alts]) for(const w of ['Daily','Weekly','US','Startup','Roundups']) assert(hasWord(t,w),'roundups: "'+w+'" missing from "'+t+'"');
-  assert.match(ru.edit.title,/LaunchedToday USA/,'brand kept when the original title is 50-60 chars');
+  assert(ru.edit.title.trim()!==ru.before.title.trim(),'roundups title is a real edit');
   assert.doesNotMatch([ru.edit.title,...ru.edit.alts].join(' '),/What to Know/i,'no generic filler hook');
   assert.equal(ru.seo.title.note,'All title keywords kept · '+[...ru.edit.title].length+' chars');
   assert(ru.seo.titleAlts.every(a=>a.keywordPreserved));
@@ -125,6 +125,29 @@ console.log('Click-optimized copy engine checks passed.');
   assert.equal(O.keywordOf({url:'https://launchedtodayusa.com/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',h1:''}).brand,'LaunchedToday USA');
   assert.equal(O.keywordOf({url:'https://acme.com/',title:'Best CRM for Small Teams | Acme Software',h1:''}).brand,'Acme Software');
   console.log('Regression checks passed: roundups and descriptive-subtitle title keywords all kept, badges honest.');
+}
+
+
+// Regression: the suggested title must be a real edit, never identical to the current title
+{
+  const O=require('./dist/optimize.js');
+  const hasWord=(t,w)=>new RegExp('(^|[^\\p{L}\\p{N}])'+w+'([^\\p{L}\\p{N}]|$)','iu').test(t);
+  const cases=[
+    [{mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,controls:3,tables:1,words:900,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.']},['Grams','Cups','Converter','Exact','Kitchen','Weight','Volume','Calculator']],
+    [{mode:'url',url:'https://launchedtodayusa.com/roundups/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',description:'Daily and weekly roundups of new US startup product launches and SEC Form D filings, with summaries generated from public records.',h1:'Startup roundups',h1Count:1,words:800,paragraphs:['Daily and weekly summaries of new US product launches and SEC Form D offering notices, generated from the records in this directory.']},['Daily','Weekly','US','Startup','Roundups']],
+  ];
+  for(const [c,kwds] of cases){
+    const r=O.analyze(c);
+    const before=r.before.title, after=r.edit.title, alts=r.edit.alts;
+    assert(!r.edit.titleKeep);
+    assert(after.trim()!==before.trim(),'after title must differ from before: '+after);
+    assert.equal(alts.length,2);
+    for(const t of [after,...alts]) for(const w of kwds) assert(hasWord(t,w),'"'+w+'" missing from "'+t+'"');
+    for(const t of alts){assert(t.trim()!==before.trim(),'alt equals before: '+t);assert(t.trim()!==after.trim(),'alt equals after: '+t);}
+    assert(alts[0].trim()!==alts[1].trim());
+    assert([...after].length<=70,'after title too long: '+after);
+  }
+  console.log('Regression checks passed: suggested titles are real edits, distinct alternatives, all core keywords kept.');
 }
 
 // /api/fetch target validation
