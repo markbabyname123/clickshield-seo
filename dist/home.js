@@ -53,11 +53,11 @@ function parseCopy(text){
   return {url:'',mode:'copy',title,description:'',h1:title,h1Count:1,paragraphs:paras.slice(0,4),h2s:[],controls:0,tables:0,lists:0,schema:0,invalidSchema:0,words:ClickOptimize.words(allText)};
 }
 /* ---------- rendering ---------- */
-function ba(label,before,after,extra){
+function ba(label,before,after,extra,tags){
   const b=ws(before);
   return el('div',{class:'blk'},el('h3',{text:label}),el('div',{class:'ba'},
     el('div',{class:'cell before'},el('span',{class:'t',text:'Before'+(b&&extra?' · '+[...b].length+' characters':'')}),el('p',b?{text:b}:{class:'none',text:'Not found on the page'})),
-    el('div',{class:'cell after'},el('span',{class:'t',text:'After'+(extra?' · '+[...after].length+' characters':'')}),el('p',{text:after}),cpBtn(after))));
+    el('div',{class:'cell after'},el('div',{class:'afterhead'},el('span',{class:'t',text:'After'+(extra?' · '+[...after].length+' characters':'')}),(tags||[]).map(x=>el('span',{class:'seo'+(x.ok===false?' warn':''),text:x.text}))),el('p',{text:after}),cpBtn(after))));
 }
 function render(r){
   const res=q('results');res.replaceChildren();
@@ -67,14 +67,15 @@ function render(r){
     el('div',null,el('span',{class:'badge '+cls,text:r.mode==='copy'?'Text only':r.risk+' AI-summary risk'}),el('p',{text:r.verdict}),
       el('ul',{class:'sigs','aria-label':'Signals'},r.signals.map(s=>el('li',{class:s.ok?'ok':'no',text:s.label})))));
   const all=el('button',{type:'button',class:'copyall',text:'Copy full edited version'});all.addEventListener('click',()=>copy(r.markdown,all));
-  const alts=el('div',{class:'alts'},r.edit.alts.map(a=>el('div',{class:'alt'},el('span',{text:a+'  ('+[...a].length+')'}),cpBtn(a))));
-  const titleBlk=ba('Title tag',r.before.title,r.edit.title,true);titleBlk.append(el('p',{class:'t',style:'font-size:.82rem;color:#5f6368;margin-top:10px',text:'Two alternatives to test:'}),alts);
-  const h1Blk=ba('H1 and supporting line',r.before.h1,r.edit.h1+'\n'+r.edit.support,false);
-  const introBlk=ba('Opening copy (above the fold)',r.before.intro,r.edit.intro,false);
+  const S=r.seo||null;
+  const alts=el('div',{class:'alts'},r.edit.alts.map((a,i)=>el('div',{class:'alt'},el('span',{text:a}),el('span',{class:'seo'+(S&&!S.titleAlts[i].keywordPreserved?' warn':''),text:(S&&S.titleAlts[i].keywordPreserved?'Keyword preserved · ':'')+[...a].length+' chars'}),cpBtn(a))));
+  const titleBlk=ba('Title tag',r.before.title,r.edit.title,true,S?[{text:S.title.note,ok:S.title.keywordPreserved}]:[]);titleBlk.append(el('p',{class:'t',style:'font-size:.82rem;color:#5f6368;margin-top:10px',text:'Two alternatives to test:'}),alts);
+  const h1Blk=ba('H1 and supporting line',r.before.h1,r.edit.h1+'\n'+r.edit.support,false,S?[{text:S.h1.note,ok:S.h1.keywordPreserved}]:[]);
+  const introBlk=ba('Opening copy (above the fold)',r.before.intro,r.edit.intro,false,S?[{text:S.intro.note,ok:S.intro.directAnswerKept}]:[]);
   const recs=el('ul',{class:'recs'},r.recommendations.map(x=>el('li',{class:'rec'},el('strong',{text:x.title}),el('p',{text:x.detail}),x.copy?el('pre',{text:x.copy}):null,x.copy?cpBtn(x.copy):null)));
-  const heading=el('h2',{id:'rh',tabindex:'-1',text:'Edited version — ready to paste'});
+  const heading=el('div',{class:'hwrap'},el('h2',{id:'rh',tabindex:'-1',text:'Edited version — ready to paste'}),S?el('p',{class:'kwline'},'Primary keyword locked: ',el('strong',{text:'“'+S.keyword+'”'})):null);
   res.append(sum,el('div',{class:'actions'},heading,all),
-    ba('Meta description',r.before.description,r.edit.description,true),titleBlk,h1Blk,introBlk,
+    ba('Meta description',r.before.description,r.edit.description,true,S?[{text:S.meta.note,ok:S.meta.keywordPreserved}]:[]),titleBlk,h1Blk,introBlk,
     el('div',{class:'blk'},el('h3',{text:'Copy and content recommendations'}),recs),
     el('p',{class:'note',text:'This is a structural check of the page’s HTML plus copy templates built from your own text. It does not measure rankings, AI Overviews or click-through rate, and any claim you add (a tool, table or date) should be true on your page.'}));
   // reorder: meta first, title second is odd; put title first

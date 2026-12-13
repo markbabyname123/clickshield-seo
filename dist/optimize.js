@@ -12,25 +12,25 @@ function clip(s,max){
 }
 function sentences(s){return (ws(s).match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/gu)??[]).map(ws).filter(Boolean);}
 function hostOf(u){try{return new URL(u).hostname.replace(/^www\./,'');}catch{return '';}}
-function splitTitle(t){return ws(t).split(/\s+(?:\||–|—|·|•|»|-)\s+/u).map(ws).filter(Boolean);}
-function overlap(a,b){const A=new Set(a.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]);let n=0;for(const w of b.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[])if(A.has(w))n++;return n;}
-function topicOf(p){
-  const h1=strip(p.h1),parts=splitTitle(p.title).map(strip);
-  const host=hostOf(p.url).split('.')[0].toLowerCase().replace(/[^a-z0-9]/g,'');
-  const isBrand=x=>host.length>3&&x.toLowerCase().replace(/[^a-z0-9]/g,'').includes(host)&&x.length<40&&parts.length>1;
-  const nonBrand=parts.filter(x=>!isBrand(x));
-  let topic='';
-  if(h1&&len(h1)<=90)topic=h1;
-  else if(nonBrand.length)topic=nonBrand.slice().sort((a,b)=>len(b)-len(a))[0];
-  else topic=parts[0]||hostOf(p.url)||'';
-  if(len(topic)>90)topic=clip(topic,90);
-  let brand='';
-  if(parts.length>1){
-    const rest=parts.filter(x=>overlap(x,topic)===0);
-    brand=rest.sort((a,b)=>len(a)-len(b))[0]||'';
-    if(len(brand)>28)brand='';
-  }
-  return {topic,brand};
+const splitKeep=t=>ws(t).split(/\s+(?:\||–|—|·|•|»)\s+|\s+-\s+/u).map(ws).filter(Boolean);
+function brandOk(x,host){const n=x.toLowerCase().replace(/[^a-z0-9]/g,'');const h=host.toLowerCase().replace(/[^a-z0-9]/g,'');return x.length<=32&&x.split(' ').length<=4&&(h.length>2&&(h.includes(n)||n.includes(h))||x.split(' ').length<=2);}
+function stripBrand(text,host){
+  const parts=splitKeep(text);let brand='';
+  while(parts.length>1&&brandOk(parts[parts.length-1],host)){brand=parts.pop();}
+  return {core:parts.join(' | '),brand};
+}
+const toks=s=>(ws(s).toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]);
+// Primary keyword: the core topic phrase of the original title/H1, with trailing brand suffixes removed.
+function keywordOf(p){
+  const host=hostOf(p.url).split('.')[0];
+  const t=stripBrand(ws(p.title),host),h=stripBrand(ws(p.h1),host);
+  let kw='';
+  const tSeg=splitKeep(t.core)[0]||'';
+  if(h.core&&len(h.core)<=80)kw=h.core;
+  else if(tSeg)kw=tSeg;
+  else kw=t.core||hostOf(p.url)||'This page';
+  kw=strip(kw);
+  return {keyword:kw,brand:t.brand||h.brand||''};
 }
 const TOOL_WORDS=[['calculator','Calculator'],['converter','Converter'],['estimator','Estimator'],['generator','Generator'],['checker','Checker'],['finder','Finder'],['lookup','Lookup'],['tracker','Tracker'],['chart','Chart'],['planner','Planner'],['quiz','Quiz']];
 function detectKind(p,topic){
@@ -41,40 +41,87 @@ function detectKind(p,topic){
   if(p.lists>0)return {kind:'checklist',label:'Checklist',word:false};
   return {kind:'none',label:'',word:!!word};
 }
-function titleSet(topic,brand,k){
-  const T=topic,MAX=60;
-  const sfx={
-   tool:[': Try It With Your Own Numbers',': Instant Result for Your Numbers',': Plug In Your Own Inputs',': Try It With Your Numbers',': Your Result, Instantly',': Try the '+k.label],
-   table:k.ref?[': Look Up Your Exact Number',': Find Yours in Seconds',': Quick Lookup and Full Table',': The Full Table']:[': Side-by-Side Comparison',': Compare Your Options',': See How the Numbers Differ',': Compared'],
-   checklist:[': A Step-by-Step Checklist',': What to Do, in Order',': Follow the Steps',': A Checklist'],
-   none:[': What to Know Before You Decide',': What to Know',': The Details a Quick Answer Leaves Out',': Beyond the Quick Answer',': A Practical Guide']
+const norm=s=>toks(s).join(' ');
+// true when the exact keyword phrase (whole words, any case) starts the text
+function startsWithKeyword(text,kw){const a=norm(text),b=norm(kw);return !!b&&(a===b||a.startsWith(b+' '));}
+function hasKeyword(text,kw){const a=' '+norm(text)+' ',b=norm(kw);return !!b&&a.includes(' '+b+' ');}
+function hooks(k){
+  return {
+   tool:['Try It With Your Own Numbers','Instant Result for Your Own Numbers','Plug In Your Own Inputs','Your Result, Instantly','Use Your Own Inputs'],
+   table:k.ref?['Look Up Your Exact Number','Find Yours in Seconds','Quick Lookup and Full Table','The Full Table']:['Side-by-Side Comparison','Compare Your Options','See How the Numbers Differ','Compared'],
+   checklist:['A Step-by-Step Checklist','What to Do, in Order','Follow the Steps','A Checklist'],
+   none:['What to Know Before You Decide','What to Know','The Details a Quick Answer Leaves Out','Beyond the Quick Answer','A Practical Guide']
   }[k.kind];
+}
+// Titles = exact primary keyword first, click hook in the second half. Never trim the keyword.
+function titleSet(kw,brand,k){
+  const MAX=60,H=hooks(k),seps=[': ',' — ',' | '];
   const list=[];
-  for(const s of sfx){const x=T+s;if(len(x)<=MAX&&!list.includes(x)&&list.length<3)list.push(x);}
-  for(const s of sfx){
+  for(const pass of [0,1]) for(const h of H){
     if(list.length>=3)break;
-    const c=clip(T,MAX-len(s));if(len(c)<18)continue;
-    const x=c+s;if(!list.includes(x))list.push(x);
+    for(const sep of pass===0?[': ']:seps.slice(1)){
+      const x=kw+sep+h;
+      if(len(x)<=MAX&&!list.some(y=>norm(y)===norm(x))){list.push(x);break;}
+    }
   }
-  while(list.length<3){const x=clip(T,MAX-12)+': '+['Guide','Overview','Explained'][list.length];if(!list.includes(x))list.push(x);else break;}
-  if(brand&&len(list[0]+' | '+brand)<=MAX+3)list[0]=list[0]+' | '+brand;
-  return list;
+  if(!list.length)list.push(kw);
+  const shorts=['Guide','Overview','Explained','Key Details'];
+  for(const h of shorts){if(list.length>=3)break;const x=kw+': '+h;if((len(kw)>MAX||len(x)<=MAX)&&!list.includes(x))list.push(x);}
+  while(list.length<3){const y=kw+' | '+shorts[list.length%shorts.length];if(list.includes(y))break;list.push(y);}
+  if(brand&&len(list[0]+' | '+brand)<=MAX)list[0]=list[0]+' | '+brand;
+  return list.slice(0,3);
 }
-function descSet(p,topic,k){
-  const cands=[sentences(p.description||'')[0],sentences(p.paragraphs[0]||'')[0]].map(x=>x||'');
-  const first=cands.find(x=>len(x)>=35&&len(x)<=112)||'';
-  const base=first?strip(first):'';
-  const cta={tool:'Enter your own numbers for an instant result.',table:k.ref?'Find your exact figure in the full table.':'Compare the options side by side in one table.',checklist:'Follow the step-by-step checklist.',none:'See what the quick answer leaves out and who it applies to.'}[k.kind];
-  let d=(base||topic)+'. '+cta;
-  if(len(d)>158)d=clip(topic,70)+'. '+cta;
-  if(len(d)>158)d=clip(d,154).replace(/[.,;:\s]+$/u,'')+'.';
-  return d;
+const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
+const endStop=s=>/[.!?]$/u.test(s)?s:s+'.';
+function ctas(kw,k){
+  return {
+   tool:['Enter your own numbers on this page for an instant result.','Use the '+((k.label||'tool').toLowerCase())+' on this page with your own inputs to see the result that fits your situation.','Try different inputs on this page to compare the results side by side.'],
+   table:k.ref?['Find your exact figure in the full table on this page.','Look up your own value in the complete table on this page.','See every value in the full table on this page.']:['Compare the options side by side in the table on this page.','See how the options on this page differ, side by side.','Check the side-by-side comparison on this page before you decide.'],
+   checklist:['Follow the step-by-step checklist on this page.','Work through each step on this page in order.','Use the checklist on this page to track what is still missing.'],
+   none:['See what the quick answer leaves out and who it applies to.','Read the details that change the answer for your situation.','See the specifics and exceptions that a quick answer skips.']
+  }[k.kind];
 }
-function introSet(p,topic,k){
+// Meta: aim for 135–160 characters, containing the primary keyword naturally.
+const STOPW=new Set('a an the of to for in on at by with and or is are be your my our this that how what why can do does i you it from'.split(' '));
+const stem=w=>w.length>4&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w;
+function coversKeyword(text,kw){const T=new Set(toks(text).map(stem));const K=toks(kw).map(stem).filter(w=>!STOPW.has(w));return K.length>0&&K.every(w=>T.has(w));}
+function descSet(p,kw,k){
+  const LO=135,HI=160,kwl=kw;
+  const pool=[...sentences(p.description||''),...p.paragraphs.flatMap(x=>sentences(x))].map(ws).filter(x=>len(x)>=20);
+  const cta=ctas(kw,k);
+  const fillers=['The page lays out the details, examples and specifics behind the answer.','It also covers the details and exceptions worth knowing before you decide.','Read on for the specifics, examples and context behind it.','Find the full details on the page.'];
+  let best=null;
+  const consider=d=>{d=ws(d);if(len(d)>HI)return;const ok=hasKeyword(d,kw)||coversKeyword(d,kw);const own=pool.some(x=>len(x)>=30&&norm(d).includes(norm(x).replace(/\s+/g,' ')));
+    const score=(ok?1000:0)+(len(d)>=LO?500:0)+(own?200:0)+Math.min(len(d),HI)/10;if(!best||score>best.score)best={d,score};};
+  const bases=[];
+  for(const x of pool)if(len(x)<=HI-1)bases.push(endStop(x));
+  bases.sort((a,b)=>((hasKeyword(b,kw)?2:coversKeyword(b,kw)?1:0))-((hasKeyword(a,kw)?2:coversKeyword(a,kw)?1:0)));
+  if(!bases.length)bases.push(endStop(cap(kwl)));
+  if(!bases.some(b=>hasKeyword(b,kw))){
+    const content=x=>{const K=toks(kw).map(stem).filter(w=>!STOPW.has(w));const T=new Set(toks(x).map(stem));return K.filter(w=>T.has(w)).length;};
+    const cov=bases.find(b=>coversKeyword(b,kw))||bases.slice().sort((a,b)=>content(b)-content(a)).find(b=>content(b)>=2);
+    if(cov){bases.unshift(cap(kw)+': '+cov[0].toLowerCase()+cov.slice(1));}
+    else bases.unshift(endStop(cap(kw)));
+  }
+  for(const b of bases){
+    consider(b);
+    for(const c of cta){
+      consider(b+' '+c);
+      for(const x of pool)if(!norm(b).includes(norm(x)))consider(b+' '+c+' '+endStop(x));
+      for(const f of fillers)consider(b+' '+c+' '+f);
+      for(const c2 of cta)if(c2!==c)consider(b+' '+c+' '+c2);
+    }
+    for(const x of pool)if(!norm(b).includes(norm(x)))consider(b+' '+endStop(x));
+    if(best&&best.score>=1500)break;
+  }
+  return best?best.d:endStop(cap(kwl));
+}
+function introSet(p,kw,k){
   const sents=sentences(p.paragraphs.slice(0,2).join(' '));
-  let lead=sents.find(s=>len(s)>=25&&len(s)<=170)||'';
-  lead=lead?lead.replace(/[.!?]+$/u,'').trim():topic+' depends on details a general answer can’t cover';
-  lead=lead[0].toUpperCase()+lead.slice(1);
+  let lead=sents.find(x=>len(x)>=15)||sents[0]||sentences(p.description||'')[0]||'';
+  lead=ws(lead);
+  const kept=!!lead;
+  lead=lead?endStop(lead):endStop(cap(kw.toLowerCase()))+' The page covers the details behind it.';
   const lab=(k.label||'tool').toLowerCase();
   const inside=p.h2s.filter(h=>len(h)<=60).slice(0,3);
   const listText=inside.length>1?inside.slice(0,-1).join(', ')+' and '+inside[inside.length-1]:inside[0]||'';
@@ -84,7 +131,8 @@ function introSet(p,topic,k){
    checklist:'Work through the steps in order and note anything still missing before you move on.',
    none:listText?'A quick answer can’t cover everything here: '+listText+'.':'A quick answer can’t show who this applies to or where the details change — that’s what the rest of this page covers.'
   }[k.kind];
-  return {text:lead+'. '+s2,support:{tool:'Enter your numbers to see your own result — not just the average.',table:k.ref?'Find your exact figure — not a rounded average.':'Compare the options side by side before you decide.',checklist:'Follow the steps in order and track what’s still missing.',none:'The short answer first, then the details that change it.'}[k.kind]};
+  const dup=norm(lead).includes(norm(s2).split(' ').slice(0,5).join(' '));
+  return {text:dup?lead:lead+' '+s2,lead,kept,support:{tool:'Enter your numbers to see your own result — not just the average.',table:k.ref?'Find your exact figure — not a rounded average.':'Compare the options side by side before you decide.',checklist:'Follow the steps in order and track what’s still missing.',none:'The short answer first, then the details that change it.'}[k.kind]};
 }
 function jsonLd(title,desc,url){
   const o={'@context':'https://schema.org','@type':'WebPage',name:title};
@@ -139,7 +187,7 @@ function recommendations(p,topic,k,edit){
 function analyze(input){
   const p=Object.assign({url:'',title:'',description:'',h1:'',h1Count:input&&input.h1?1:0,paragraphs:[],h2s:[],controls:0,tables:0,lists:0,schema:0,invalidSchema:0,words:0,mode:'html'},input||{});
   p.paragraphs=p.paragraphs.map(ws).filter(Boolean);p.h2s=p.h2s.map(ws).filter(Boolean);
-  const {topic:topic0,brand}=topicOf(p);
+  const {keyword:topic0,brand}=keywordOf(p);
   const topic=topic0||'This page';
   const k=detectKind(p,topic);
   const titles=titleSet(topic,brand,k);
@@ -169,7 +217,17 @@ function analyze(input){
   else if(risk==='High')verdict='High AI-summary risk: no tool, table or checklist was found, so a summary can likely answer most of the query without a click. Click score '+score+'/100.';
   else if(risk==='Medium')verdict='Medium AI-summary risk: the '+(k.label||'page content').toLowerCase()+' gives readers something to click for, but the copy doesn’t say so yet. Click score '+score+'/100.';
   else verdict='Lower AI-summary risk: readers can do something here that a summary can’t. Make sure the title, meta and intro say so. Click score '+score+'/100.';
-  const result={topic,kind:k.kind,kindLabel:k.label,risk,score,verdict,signals:used.map(s=>({label:s.label,ok:s.ok})),
+  const kw=topic;
+  const titleOk=startsWithKeyword(edit.title,kw), altsOk=edit.alts.every(x=>startsWithKeyword(x,kw)), h1Ok=startsWithKeyword(edit.h1,kw), metaOk=hasKeyword(edit.description,kw);
+  const seo={
+    keyword:kw,
+    title:{keywordPreserved:titleOk,length:len(edit.title),note:(titleOk?'Keyword preserved':'Keyword missing')+' · '+len(edit.title)+' chars'},
+    titleAlts:edit.alts.map(x=>({keywordPreserved:startsWithKeyword(x,kw),length:len(x)})),
+    meta:{keywordPreserved:metaOk||coversKeyword(edit.description,kw),length:len(edit.description),note:((metaOk||coversKeyword(edit.description,kw))?'Keyword preserved':'Keyword missing')+' · '+len(edit.description)+' chars'},
+    h1:{keywordPreserved:h1Ok,note:h1Ok?'Keyword preserved':'Keyword missing'},
+    intro:{directAnswerKept:intro.kept,note:intro.kept?'Direct answer kept':'No opening text found'}
+  };
+  const result={topic,keyword:kw,seo,kind:k.kind,kindLabel:k.label,risk,score,verdict,signals:used.map(s=>({label:s.label,ok:s.ok})),
     before:{title:ws(p.title),description:ws(p.description),h1:ws(p.h1),intro:clip(p.paragraphs.slice(0,2).join(' '),420)},
     edit,recommendations:recommendations(p,topic,k,edit),mode:p.mode,url:p.url};
   result.markdown=toMarkdown(result);
@@ -178,14 +236,15 @@ function analyze(input){
 function toMarkdown(r){
   const L=[];
   L.push('# Click-optimized copy for '+(r.url||r.topic),'');
-  L.push('## Title tag',r.edit.title,'','Alternatives:',...r.edit.alts.map(a=>'- '+a),'');
-  L.push('## Meta description',r.edit.description,'');
-  L.push('## H1 and supporting line','# '+r.edit.h1,r.edit.support,'');
-  L.push('## Opening copy',r.edit.intro,'');
+  if(r.seo)L.push('Primary keyword locked: "'+r.seo.keyword+'"','');
+  L.push('## Title tag',r.edit.title,'',...(r.seo?['SEO-safe: '+r.seo.title.note]:[]),'','Alternatives:',...r.edit.alts.map(a=>'- '+a),'');
+  L.push('## Meta description',r.edit.description,...(r.seo?['SEO-safe: '+r.seo.meta.note]:[]),'');
+  L.push('## H1 and supporting line','# '+r.edit.h1,r.edit.support,...(r.seo?['SEO-safe: '+r.seo.h1.note]:[]),'');
+  L.push('## Opening copy',r.edit.intro,...(r.seo?['SEO-safe: '+r.seo.intro.note]:[]),'');
   L.push('## Recommendations');
   r.recommendations.forEach((x,i)=>{L.push((i+1)+'. **'+x.title+'** — '+x.detail);if(x.copy)L.push('   '+FENCE,'   '+x.copy.split('\n').join('\n   '),'   '+FENCE);});
   return L.join('\n');
 }
-const api={analyze,topicOf,detectKind,sentences,words};
+const api={analyze,keywordOf,detectKind,sentences,words};
 if(typeof module!=='undefined')module.exports=api;else root.ClickOptimize=api;
 })(globalThis);

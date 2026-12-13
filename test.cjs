@@ -50,6 +50,54 @@ assert.equal(copyOnly.score,null);assert(!copyOnly.recommendations.some(r=>/JSON
 assert.equal(analyze({}).topic,'This page');
 console.log('Click-optimized copy engine checks passed.');
 
+
+// SEO-safe keyword lock-in, length guardrails, and direct-answer retention
+{
+  const O=require('./dist/optimize.js');
+  const norm=s=>s.toLowerCase().match(/[\p{L}\p{N}]+/gu).join(' ');
+  const starts=(t,k)=>{const a=norm(t),b=norm(k);return a===b||a.startsWith(b+' ');};
+  const has=(t,k)=>(' '+norm(t)+' ').includes(' '+norm(k)+' ');
+  assert.equal(O.keywordOf({url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',h1:'Grams to Cups Converter'}).keyword,'Grams to Cups Converter');
+  assert.equal(O.keywordOf({url:'https://acme.com/',title:'Best CRM for Small Teams | Acme',h1:''}).keyword,'Best CRM for Small Teams');
+  assert.equal(O.keywordOf({url:'https://x.io/',title:'Debt Payoff Calculator - Acme',h1:''}).keyword,'Debt Payoff Calculator');
+  assert.equal(O.keywordOf({url:'https://x.io/',title:'Rent vs Buy: Which Is Better? | HomeSite',h1:'Rent vs Buy: Which Is Better?'}).keyword,'Rent vs Buy: Which Is Better');
+  const cases=[
+    {mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.'],controls:3,tables:1,words:900,h2s:['Flour','Sugar'],schema:1},
+    {mode:'url',url:'https://example.com/',title:'Example Domain',h1:'',paragraphs:['This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.'],words:30},
+    {mode:'url',url:'https://shop.example.org/x',title:'Best CRM for Small Teams | Acme Software',description:'Short.',h1:'Best CRM for Small Teams',paragraphs:['We compared five CRM tools for small teams on price and setup time.'],tables:1,words:700},
+    {mode:'html',title:'Debt Payoff Calculator',h1:'Debt Payoff Calculator',paragraphs:['Enter your balance and rate to see your payoff date.'],controls:2,words:400},
+    {mode:'copy',title:'Rent by ZIP Code',h1:'Rent by ZIP Code',paragraphs:['Compare your rent with similar units in your neighborhood.'],words:40},
+  ];
+  for(const c of cases){
+    const r=O.analyze(c), kw=r.keyword;
+    assert(kw.length>0);
+    assert(starts(r.edit.title,kw),'title front-loads keyword: '+r.edit.title);
+    for(const a of r.edit.alts) assert(starts(a,kw),'alt front-loads keyword: '+a);
+    assert(starts(r.edit.h1,kw),'h1 keeps keyword');
+    assert([...r.edit.title].length<=60,'title <= 60: '+r.edit.title);
+    for(const a of r.edit.alts) assert([...a].length<=60,'alt <= 60: '+a);
+    const dl=[...r.edit.description].length;
+    assert(dl>=135&&dl<=160,'meta 135-160, got '+dl+': '+r.edit.description);
+    assert(r.seo.meta.keywordPreserved,'meta keeps keyword: '+r.edit.description);
+    const lead=(c.paragraphs[0].match(/[^.!?]+[.!?]+/u)||[c.paragraphs[0]])[0].trim();
+    assert(r.edit.intro.startsWith(lead),'intro keeps the direct answer first: '+r.edit.intro);
+    assert.equal(r.seo.title.note,'Keyword preserved · '+[...r.edit.title].length+' chars');
+    assert.equal(r.seo.h1.note,'Keyword preserved');
+    assert.equal(r.seo.intro.note,'Direct answer kept');
+    assert(r.markdown.includes('Primary keyword locked: "'+kw+'"'));
+    assert(r.markdown.includes('SEO-safe: Direct answer kept'));
+    if(r.kind==='none') assert.doesNotMatch(r.edit.title+r.edit.description+r.edit.intro,/calculator|your own numbers|try it with/i,'no feature claims the page lacks');
+  }
+  const g=O.analyze(cases[0]);
+  assert.equal(g.keyword,'Grams to Cups Converter');
+  assert.match(g.edit.description,/USDA ingredient density standards/,'meta keeps the page’s own answer');
+  // long keyword is never trimmed just to fit a hook
+  const long='A very long heading about how the zoning rules for accessory dwelling units differ across every county in Florida';
+  const L=O.analyze({mode:'url',title:long+' | Brand',h1:long,controls:1,paragraphs:['Zoning rules differ by county and by the size of the lot involved here.']});
+  assert.equal(L.keyword,long);assert.equal(L.edit.title,long);
+  console.log('SEO-safe keyword lock-in, title/meta length guardrails, and direct-answer retention checks passed.');
+}
+
 // /api/fetch target validation
 (async()=>{
   const src=fs.readFileSync('functions/api/fetch.js','utf8');
