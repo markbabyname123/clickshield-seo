@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/
 Disallow: /workbench/
 
-Sitemap: https://clickshield-seo.pages.dev/sitemap.xml
+Sitemap: https://freeaiseotool.com/sitemap.xml

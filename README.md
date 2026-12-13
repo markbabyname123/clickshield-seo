@@ -12,4 +12,4 @@ A Google-style home page where you enter a page URL and get an edited title tag,
 ## Develop and deploy
 - `node scripts/build.cjs` regenerates the playbook pages, `robots.txt` and `sitemap.xml`. Then run `node test.cjs`.
 - Deploy from this directory so the `functions/` folder is bundled: `npx wrangler pages deploy dist --project-name clickshield-seo --branch main`. No build command, no dependencies.
-- Canonical URLs and the sitemap use https://clickshield-seo.pages.dev; update `BASE` in `scripts/build.cjs` and the canonical in `dist/index.html` when a custom domain is attached.
+- Canonical URLs and the sitemap use https://freeaiseotool.com; update `BASE` in `scripts/build.cjs` and the canonical in `dist/index.html` when a custom domain is attached.

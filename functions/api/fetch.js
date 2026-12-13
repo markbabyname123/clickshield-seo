@@ -2,7 +2,7 @@
 const MAX_BYTES = 1500000;
 const TIMEOUT_MS = 8000;
 const MAX_REDIRECTS = 5;
-const UA = 'Mozilla/5.0 (compatible; ClickShieldBot/1.0; +https://clickshield-seo.pages.dev/)';
+const UA = 'Mozilla/5.0 (compatible; ClickShieldBot/1.0; +https://freeaiseotool.com/)';
 const BLOCKED_TLDS = /^(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|arpa)$/i;
 
 function json(body, status = 200) {
