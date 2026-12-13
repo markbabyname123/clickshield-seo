@@ -68,7 +68,7 @@ function render(r){
       el('ul',{class:'sigs','aria-label':'Signals'},r.signals.map(s=>el('li',{class:s.ok?'ok':'no',text:s.label})))));
   const all=el('button',{type:'button',class:'copyall',text:'Copy full edited version'});all.addEventListener('click',()=>copy(r.markdown,all));
   const S=r.seo||null;
-  const alts=el('div',{class:'alts'},r.edit.alts.map((a,i)=>el('div',{class:'alt'},el('span',{text:a}),el('span',{class:'seo'+(S&&!S.titleAlts[i].keywordPreserved?' warn':''),text:(S&&S.titleAlts[i].keywordPreserved?'Keyword preserved · ':'')+[...a].length+' chars'}),cpBtn(a))));
+  const alts=el('div',{class:'alts'},r.edit.alts.map((a,i)=>el('div',{class:'alt'},el('span',{class:'alttext',text:a}),el('div',{class:'altfoot'},el('span',{class:'seo'+(S&&!S.titleAlts[i].keywordPreserved?' warn':''),text:(S&&S.titleAlts[i].note)||([...a].length+' chars')}),cpBtn(a)))));
   const titleBlk=ba('Title tag',r.before.title,r.edit.title,true,S?[{text:S.title.note,ok:S.title.keywordPreserved}]:[]);titleBlk.append(el('p',{class:'t',style:'font-size:.82rem;color:#5f6368;margin-top:10px',text:'Two alternatives to test:'}),alts);
   const h1Blk=ba('H1 and supporting line',r.before.h1,r.edit.h1+'\n'+r.edit.support,false,S?[{text:S.h1.note,ok:S.h1.keywordPreserved}]:[]);
   const introBlk=ba('Opening copy (above the fold)',r.before.intro,r.edit.intro,false,S?[{text:S.intro.note,ok:S.intro.directAnswerKept}]:[]);

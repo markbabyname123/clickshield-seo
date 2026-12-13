@@ -13,24 +13,47 @@ function clip(s,max){
 function sentences(s){return (ws(s).match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/gu)??[]).map(ws).filter(Boolean);}
 function hostOf(u){try{return new URL(u).hostname.replace(/^www\./,'');}catch{return '';}}
 const splitKeep=t=>ws(t).split(/\s+(?:\||–|—|·|•|»)\s+|\s+-\s+/u).map(ws).filter(Boolean);
-function brandOk(x,host){const n=x.toLowerCase().replace(/[^a-z0-9]/g,'');const h=host.toLowerCase().replace(/[^a-z0-9]/g,'');return x.length<=32&&x.split(' ').length<=4&&(h.length>2&&(h.includes(n)||n.includes(h))||x.split(' ').length<=2);}
+const DESC_WORDS=/\b(calculators?|converters?|charts?|guides?|tools?|trackers?|finders?|weight|volume|kitchen|free|online|lists?|directory|directories|roundups?|estimators?|generators?|checkers?|planners?|quiz|lookups?|reviews?|comparison|comparisons|tips|how|best|cheap|near|vs|tutorial|examples?|templates?|prices?|costs?|rates?)\b/i;
+// A trailing segment is a brand only if it looks like a site/brand name: matches the hostname,
+// or is short (<=3 words) and contains no descriptive SEO terms.
+function brandOk(x,host){
+  const n=x.toLowerCase().replace(/[^a-z0-9]/g,''),h=(host||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const wc=x.split(/\s+/).filter(Boolean).length;
+  if(!n||x.length>32||wc>4)return false;
+  if(h.length>2&&(n===h||h.includes(n)||n.includes(h)))return !DESC_WORDS.test(x)||n===h||h.includes(n);
+  return wc<=3&&!DESC_WORDS.test(x)&&!/\d{4}/.test(x);
+}
+const SEP_RE=/\s+(?:\||–|—|·|•|»|-)\s+/gu;
 function stripBrand(text,host){
-  const parts=splitKeep(text);let brand='';
-  while(parts.length>1&&brandOk(parts[parts.length-1],host)){brand=parts.pop();}
-  return {core:parts.join(' | '),brand};
+  const t=ws(text),parts=[],seps=[];let last=0,m;SEP_RE.lastIndex=0;
+  while((m=SEP_RE.exec(t))){parts.push(t.slice(last,m.index).trim());seps.push(m[0]);last=m.index+m[0].length;}
+  parts.push(t.slice(last).trim());
+  let brand='',brandSep='';
+  while(parts.length>1&&brandOk(parts[parts.length-1],host)){brand=parts.pop();brandSep=seps.pop();}
+  let core=parts[0]||'';for(let i=1;i<parts.length;i++)core+=seps[i-1]+parts[i];
+  return {core,brand,brandSep:brand?(brandSep.trim()?' '+brandSep.trim()+' ':' · '):''};
 }
 const toks=s=>(ws(s).toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]);
 // Primary keyword: the core topic phrase of the original title/H1, with trailing brand suffixes removed.
+const KW_STOP=new Set('a an the of to for in on at by with and or is are be your my our this that how what why can do does i you it from vs'.split(' '));
+const kwStem=w=>w.length>4&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w;
+const contentToks=s=>toks(s).filter(w=>!KW_STOP.has(w)).map(kwStem);
+// Primary keyword phrase: the richer of the core <title> (brand suffix removed, all its segments kept) and the <h1>.
+// A shorter, vaguer H1 never replaces a more specific title.
 function keywordOf(p){
   const host=hostOf(p.url).split('.')[0];
   const t=stripBrand(ws(p.title),host),h=stripBrand(ws(p.h1),host);
+  const tc=strip(t.core),hc=strip(h.core);
+  const brandSep=t.brandSep||' · ';
   let kw='';
-  const tSeg=splitKeep(t.core)[0]||'';
-  if(h.core&&len(h.core)<=80)kw=h.core;
-  else if(tSeg)kw=tSeg;
-  else kw=t.core||hostOf(p.url)||'This page';
-  kw=strip(kw);
-  return {keyword:kw,brand:t.brand||h.brand||''};
+  if(tc&&hc){
+    const T=new Set(contentToks(tc)),H=new Set(contentToks(hc));
+    const hExtra=[...H].filter(x=>!T.has(x)).length,tExtra=[...T].filter(x=>!H.has(x)).length;
+    if(hExtra>0&&tExtra===0)kw=hc;          // H1 adds keywords the title lacks
+    else if(hExtra>0&&tExtra>0)kw=T.size>=H.size?tc:hc; // each has unique words: keep the richer
+    else kw=tc;                              // H1 is equal or a vaguer subset of the title
+  } else kw=tc||hc||hostOf(p.url)||'This page';
+  return {keyword:kw,brand:t.brand||'',brandSep,titleCore:tc,titleTokens:[...new Set(contentToks(tc||hc))]};
 }
 const TOOL_WORDS=[['calculator','Calculator'],['converter','Converter'],['estimator','Estimator'],['generator','Generator'],['checker','Checker'],['finder','Finder'],['lookup','Lookup'],['tracker','Tracker'],['chart','Chart'],['planner','Planner'],['quiz','Quiz']];
 function detectKind(p,topic){
@@ -45,30 +68,41 @@ const norm=s=>toks(s).join(' ');
 // true when the exact keyword phrase (whole words, any case) starts the text
 function startsWithKeyword(text,kw){const a=norm(text),b=norm(kw);return !!b&&(a===b||a.startsWith(b+' '));}
 function hasKeyword(text,kw){const a=' '+norm(text)+' ',b=norm(kw);return !!b&&a.includes(' '+b+' ');}
-function hooks(k){
+const LISTY=/\b(roundups?|directory|directories|list|lists|listings|archive|index|launches|rankings?)\b/i;
+function hooks(k,p,kw){
+  const listy=LISTY.test(kw+' '+ws(p&&p.title)+' '+ws(p&&p.h1));
+  if(listy&&k.kind!=='tool')return ['Browse the Full List & Links','Browse Every Entry','Full List with Links','See Every Entry','Browse the List'];
   return {
    tool:['Try It With Your Own Numbers','Instant Result for Your Own Numbers','Plug In Your Own Inputs','Your Result, Instantly','Use Your Own Inputs'],
    table:k.ref?['Look Up Your Exact Number','Find Yours in Seconds','Quick Lookup and Full Table','The Full Table']:['Side-by-Side Comparison','Compare Your Options','See How the Numbers Differ','Compared'],
    checklist:['A Step-by-Step Checklist','What to Do, in Order','Follow the Steps','A Checklist'],
-   none:['What to Know Before You Decide','What to Know','The Details a Quick Answer Leaves Out','Beyond the Quick Answer','A Practical Guide']
+   none:['With Examples and Key Details','Key Details and Examples','Examples, Details and Exceptions','Details and Examples','Key Details']
   }[k.kind];
 }
-// Titles = exact primary keyword first, click hook in the second half. Never trim the keyword.
-function titleSet(kw,brand,k){
-  const MAX=60,H=hooks(k),seps=[': ',' — ',' | '];
-  const list=[];
-  for(const pass of [0,1]) for(const h of H){
-    if(list.length>=3)break;
-    for(const sep of pass===0?[': ']:seps.slice(1)){
-      const x=kw+sep+h;
-      if(len(x)<=MAX&&!list.some(y=>norm(y)===norm(x))){list.push(x);break;}
-    }
+// Keep every core keyword from the original title. Prefer the original title when it is already
+// 50–60 characters and strong; otherwise keep the full keyword phrase and add a concise,
+// page-grounded hook only if it fits. Brand suffix is kept when it fits.
+function titleSet(kw,brand,k,p,brandSep){
+  p=p||{};
+  const MAX=60,orig=ws(p.title),ol=len(orig);
+  const H=hooks(k,p,kw),seps=[' — ',': '];
+  const kept=x=>{const T=new Set(toks(x).map(kwStem));return contentToks(kw).every(w=>T.has(w));};
+  const list=[],add=x=>{x=ws(x);if(x&&!list.some(y=>norm(y)===norm(x))&&kept(x))list.push(x);};
+  const hooked=[];
+  for(const h of H)for(const sep of seps){const x=kw+sep+h;if(len(x)<=MAX){hooked.push(x);break;}}
+  const withBrand=brand&&len(kw+(brandSep||' · ')+brand)<=MAX?kw+(brandSep||' · ')+brand:'';
+  const origGood=orig&&ol>=40&&ol<=MAX&&kept(orig);
+  if(orig&&ol>=50&&ol<=MAX&&kept(orig))add(orig);
+  for(const x of hooked)add(x);
+  if(withBrand)add(withBrand);
+  if(origGood)add(orig);
+  add(kw);
+  // last resort fillers that never drop keywords
+  for(const h of ['Full Details','Overview'])if(list.length<3&&len(kw+' — '+h)<=MAX)add(kw+' — '+h);
+  if(list.length<3){
+    const m=/^(.+?)(\s+(?:—|–|\||·|:)\s+)(.+)$/u.exec(kw);
+    if(m)for(const sep of [': ', ' | ', ' – ', ' — ']){if(list.length>=3)break;const x=ws(m[1]+sep+m[3]);if(!list.includes(x)&&kept(x))list.push(x);}
   }
-  if(!list.length)list.push(kw);
-  const shorts=['Guide','Overview','Explained','Key Details'];
-  for(const h of shorts){if(list.length>=3)break;const x=kw+': '+h;if((len(kw)>MAX||len(x)<=MAX)&&!list.includes(x))list.push(x);}
-  while(list.length<3){const y=kw+' | '+shorts[list.length%shorts.length];if(list.includes(y))break;list.push(y);}
-  if(brand&&len(list[0]+' | '+brand)<=MAX)list[0]=list[0]+' | '+brand;
   return list.slice(0,3);
 }
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
@@ -99,8 +133,14 @@ function descSet(p,kw,k){
   if(!bases.length)bases.push(endStop(cap(kwl)));
   if(!bases.some(b=>hasKeyword(b,kw))){
     const content=x=>{const K=toks(kw).map(stem).filter(w=>!STOPW.has(w));const T=new Set(toks(x).map(stem));return K.filter(w=>T.has(w)).length;};
-    const cov=bases.find(b=>coversKeyword(b,kw))||bases.slice().sort((a,b)=>content(b)-content(a)).find(b=>content(b)>=2);
-    if(cov){bases.unshift(cap(kw)+': '+cov[0].toLowerCase()+cov.slice(1));}
+    const descFirst=ws(sentences(p.description||'')[0]||'');
+    const cov=(descFirst&&len(descFirst)>=20&&content(descFirst)>=2)?endStop(descFirst):(bases.find(b=>coversKeyword(b,kw))||bases.slice().sort((a,b)=>content(b)-content(a)).find(b=>content(b)>=2));
+    if(cov){
+      bases.unshift(cap(kw)+': '+cov[0].toLowerCase()+cov.slice(1));
+      // long keyword: lead with it and keep as much of the page's own answer as fits in 160
+      const lead=cap(kw)+': ';
+      if(len(lead+cov)>160&&len(lead)<135){let rest=clip(cov.replace(/[.]$/,''),160-len(lead)-1);rest=rest.replace(/[,;:]?\s+(and|or|to|of|for|with|the|in|using)$/iu,'');bases.unshift(lead+rest[0].toLowerCase()+rest.slice(1)+'.');}
+    }
     else bases.unshift(endStop(cap(kw)));
   }
   for(const b of bases){
@@ -187,10 +227,10 @@ function recommendations(p,topic,k,edit){
 function analyze(input){
   const p=Object.assign({url:'',title:'',description:'',h1:'',h1Count:input&&input.h1?1:0,paragraphs:[],h2s:[],controls:0,tables:0,lists:0,schema:0,invalidSchema:0,words:0,mode:'html'},input||{});
   p.paragraphs=p.paragraphs.map(ws).filter(Boolean);p.h2s=p.h2s.map(ws).filter(Boolean);
-  const {keyword:topic0,brand}=keywordOf(p);
+  const {keyword:topic0,brand,brandSep}=keywordOf(p);
   const topic=topic0||'This page';
   const k=detectKind(p,topic);
-  const titles=titleSet(topic,brand,k);
+  const titles=titleSet(topic,brand,k,p,brandSep);
   const intro=introSet(p,topic,k);
   const edit={title:titles[0],alts:titles.slice(1),description:descSet(p,topic,k),h1:topic,support:intro.support,intro:intro.text,jsonld:''};
   edit.jsonld=jsonLd(edit.title,edit.description,/^https?:/.test(p.url)?p.url:'');
@@ -218,13 +258,18 @@ function analyze(input){
   else if(risk==='Medium')verdict='Medium AI-summary risk: the '+(k.label||'page content').toLowerCase()+' gives readers something to click for, but the copy doesn’t say so yet. Click score '+score+'/100.';
   else verdict='Lower AI-summary risk: readers can do something here that a summary can’t. Make sure the title, meta and intro say so. Click score '+score+'/100.';
   const kw=topic;
-  const titleOk=startsWithKeyword(edit.title,kw), altsOk=edit.alts.every(x=>startsWithKeyword(x,kw)), h1Ok=startsWithKeyword(edit.h1,kw), metaOk=hasKeyword(edit.description,kw);
+  const h1Ok=startsWithKeyword(edit.h1,kw), metaOk=hasKeyword(edit.description,kw);
+  const titleTokens=(keywordOf(p).titleTokens)||[];
+  const allKept=x=>{const T=new Set(toks(x).map(kwStem));return titleTokens.length>0&&titleTokens.every(w=>T.has(w));};
+  const missing=x=>{const T=new Set(toks(x).map(kwStem));return titleTokens.filter(w=>!T.has(w));};
+  const titleOk=allKept(edit.title);
+  const tnote=(x,ok)=>(ok?'All title keywords kept':'Missing: '+missing(x).join(', '))+' · '+len(x)+' chars';
   const seo={
     keyword:kw,
-    title:{keywordPreserved:titleOk,length:len(edit.title),note:(titleOk?'Keyword preserved':'Keyword missing')+' · '+len(edit.title)+' chars'},
-    titleAlts:edit.alts.map(x=>({keywordPreserved:startsWithKeyword(x,kw),length:len(x)})),
+    title:{keywordPreserved:titleOk,length:len(edit.title),note:tnote(edit.title,titleOk)},
+    titleAlts:edit.alts.map(x=>({keywordPreserved:allKept(x),length:len(x),note:tnote(x,allKept(x))})),
     meta:{keywordPreserved:metaOk||coversKeyword(edit.description,kw),length:len(edit.description),note:((metaOk||coversKeyword(edit.description,kw))?'Keyword preserved':'Keyword missing')+' · '+len(edit.description)+' chars'},
-    h1:{keywordPreserved:h1Ok,note:h1Ok?'Keyword preserved':'Keyword missing'},
+    h1:{keywordPreserved:allKept(edit.h1),note:allKept(edit.h1)?'All title keywords kept':(h1Ok?'Keyword preserved':'Keyword missing')},
     intro:{directAnswerKept:intro.kept,note:intro.kept?'Direct answer kept':'No opening text found'}
   };
   const result={topic,keyword:kw,seo,kind:k.kind,kindLabel:k.label,risk,score,verdict,signals:used.map(s=>({label:s.label,ok:s.ok})),
