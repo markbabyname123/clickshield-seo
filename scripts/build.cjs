@@ -1,11 +1,28 @@
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../dist'), items=require('./playbooks.json');
+const BASE='https://clickshield-seo.pages.dev';
 const e=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const cards=items.map(([slug,name,desc])=>`<a href="playbook/${slug}/"><strong>${e(name)}</strong><span>${e(desc)}</span></a>`).join('');
-const htmlPath=path.join(root,'index.html');
-const home=fs.readFileSync(htmlPath,'utf8').replace(/<!-- CARDS -->(?:[^]*?)<!-- END CARDS -->|<!-- CARDS -->/,`<!-- CARDS -->${cards}<!-- END CARDS -->`);
-fs.writeFileSync(htmlPath,home);
+const logo=(rel)=>'<a class="logo" href="'+rel+'" aria-label="ClickShield SEO home"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="#1a7f4b" d="M14 2 25 6v7c0 6-5 10-11 13C8 23 3 19 3 13V6Z"/><path fill="#fff" d="m13 7 6 9-4 0-2 4z"/></svg><span>ClickShield<b>SEO</b></span></a>';
+const head=(rel,title,desc,canon)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><meta name="description" content="'+e(desc)+'"><link rel="canonical" href="'+BASE+canon+'"><link rel="stylesheet" href="'+rel+'style.css"></head><body>';
+const nav=(rel)=>'<header class="pb-head">'+logo(rel)+'<nav aria-label="Main"><a href="'+rel+'">Optimize a page</a><a href="'+rel+'playbook/">All playbooks</a></nav></header>';
+const foot='<footer class="foot" style="position:static"><span>Templates and checklists — no rankings, AI Overview, or traffic data is measured.</span></footer></body></html>';
+// hub
+const hub=head('../','SEO Playbooks: Give Readers a Reason to Click | ClickShield SEO','Ten industry playbooks for building pages that earn the click after an AI search summary: what to build, a title to test, and what to measure.','/playbook/')+nav('../')+
+'<main class="guide"><p class="eyebrow">Playbooks</p><h1>What can your page do that a summary can’t?</h1><p class="lede">Ten examples of useful tools and content, each with a title you can adapt and one thing to measure.</p><div class="hub">'+
+items.map(([slug,name,desc])=>'<a href="'+slug+'/"><strong>'+e(name)+'</strong><span>'+e(desc)+'</span></a>').join('')+'</div></main>'+foot;
+fs.mkdirSync(path.join(root,'playbook'),{recursive:true});
+fs.writeFileSync(path.join(root,'playbook','index.html'),hub);
 for(const [slug,name,desc,fix,title,measure] of items){
  const folder=path.join(root,'playbook',slug);fs.mkdirSync(folder,{recursive:true});
- fs.writeFileSync(path.join(folder,'index.html'),`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(name)} SEO Playbook | ClickShield</title><meta name="description" content="${e(desc)}"><link rel="stylesheet" href="../../style.css"></head><body><header><div class="wrap top"><a class="brand" href="../../">ClickShield</a><nav aria-label="Main"><a href="../../#audit">Audit</a><a href="../../#rewrite">Rewrite</a><a href="../../#playbooks">Playbooks</a></nav></div></header><main class="wrap guide"><a class="back" href="../../#playbooks">All industry playbooks</a><p class="step">INDUSTRY PLAYBOOK</p><h1>${e(name)}</h1><p class="lede">${e(desc)}</p><section class="card"><h2>Build something worth using</h2><p>${e(fix)}</p></section><section class="card"><h2>A title worth testing</h2><p>${e(title)}</p><p class="sub">Use this title only if the page actually offers the feature it describes.</p></section><section class="card"><h2>What to measure</h2><p>${e(measure)}</p><p><a href="../../#rewrite">Draft a title for your page</a></p></section></main><footer><div class="wrap foot"><strong>ClickShield</strong><a href="../../#method">Methodology</a></div></footer></body></html>`);
+ fs.writeFileSync(path.join(folder,'index.html'),head('../../',name+' SEO Playbook | ClickShield SEO',desc,'/playbook/'+slug+'/')+nav('../../')+
+ '<main class="guide"><a class="back" href="../">All playbooks</a><p class="eyebrow">Industry playbook</p><h1>'+e(name)+'</h1><p class="lede">'+e(desc)+'</p>'+
+ '<section><h2>Build something worth using</h2><p>'+e(fix)+'</p></section>'+
+ '<section><h2>A title worth testing</h2><p>'+e(title)+'</p><p class="sub">Use this title only if the page actually offers the feature it describes.</p></section>'+
+ '<section><h2>What to measure</h2><p>'+e(measure)+'</p></section>'+
+ '<a class="cta" href="../../">Optimize your own page</a></main>'+foot);
 }
+// robots + sitemap
+const urls=['/','/playbook/',...items.map(([s])=>'/playbook/'+s+'/')];
+fs.writeFileSync(path.join(root,'robots.txt'),'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /workbench/\n\nSitemap: '+BASE+'/sitemap.xml\n');
+fs.writeFileSync(path.join(root,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'  <url><loc>'+BASE+u+'</loc></url>').join('\n')+'\n</urlset>\n');
+console.log('Built hub, '+items.length+' playbooks, robots.txt and sitemap.xml');

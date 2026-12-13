@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /workbench/
+
+Sitemap: https://clickshield-seo.pages.dev/sitemap.xml
