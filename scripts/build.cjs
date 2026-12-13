@@ -1,9 +1,12 @@
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../dist'), items=require('./playbooks.json');
 const BASE='https://freeaiseotool.com';
+// Google Analytics 4 (DRV Staffing account), property 569516513
+const GA4_ID='G-VEPXX43S1N';
+const GA4_TAG='<script async src="https://www.googletagmanager.com/gtag/js?id='+GA4_ID+'"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag(\'js\',new Date());gtag(\'config\',\''+GA4_ID+'\');</script>';
 const e=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const logo=(rel)=>'<a class="logo" href="'+rel+'" aria-label="Free AI SEO Tool home"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="#1a7f4b" d="M14 2 25 6v7c0 6-5 10-11 13C8 23 3 19 3 13V6Z"/><path fill="#fff" d="m13 7 6 9-4 0-2 4z"/></svg><span>Free AI <b>SEO</b> Tool</span></a>';
-const head=(rel,title,desc,canon)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><meta name="description" content="'+e(desc)+'"><link rel="canonical" href="'+BASE+canon+'"><link rel="stylesheet" href="'+rel+'style.css"></head><body>';
+const head=(rel,title,desc,canon)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(title)+'</title><meta name="description" content="'+e(desc)+'"><link rel="canonical" href="'+BASE+canon+'"><link rel="stylesheet" href="'+rel+'style.css">'+GA4_TAG+'</head><body>';
 const nav=(rel)=>'<header class="pb-head">'+logo(rel)+'<nav aria-label="Main"><a href="'+rel+'">Optimize a page</a><a href="'+rel+'playbook/">All playbooks</a></nav></header>';
 const foot='<footer class="foot" style="position:static"><span>Templates and checklists — no rankings, AI Overview, or traffic data is measured.</span></footer></body></html>';
 // hub
