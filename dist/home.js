@@ -53,6 +53,8 @@ function parseCopy(text){
   return {url:'',mode:'copy',title,description:'',h1:title,h1Count:1,paragraphs:paras.slice(0,4),h2s:[],controls:0,tables:0,lists:0,schema:0,invalidSchema:0,words:ClickOptimize.words(allText)};
 }
 /* ---------- rendering ---------- */
+const STRONG='Already strong — no change needed';
+function keepBlk(label,text,extra){const b=ws(text);return el('div',{class:'blk kept'},el('h3',{text:label}),el('div',{class:'keepcard'},el('div',{class:'keephead'},el('span',{class:'t',text:'Current'+(b&&extra?' · '+[...b].length+' characters':'')}),el('span',{class:'seo strong',text:STRONG})),el('p',b?{text:b}:{class:'none',text:'Not found on the page'})));}
 function ba(label,before,after,extra,tags){
   const b=ws(before);
   return el('div',{class:'blk'},el('h3',{text:label}),el('div',{class:'ba'},
@@ -68,18 +70,17 @@ function render(r){
       el('ul',{class:'sigs','aria-label':'Signals'},r.signals.map(s=>el('li',{class:s.ok?'ok':'no',text:s.label})))));
   const all=el('button',{type:'button',class:'copyall',text:'Copy full edited version'});all.addEventListener('click',()=>copy(r.markdown,all));
   const S=r.seo||null;
+  const K=Object.assign({title:!!r.edit.titleKeep,meta:false,h1:false,intro:false},r.edit.keep||{});
   const alts=el('div',{class:'alts'},r.edit.alts.map((a,i)=>el('div',{class:'alt'},el('span',{class:'alttext',text:a}),el('div',{class:'altfoot'},el('span',{class:'seo'+(S&&!S.titleAlts[i].keywordPreserved?' warn':''),text:(S&&S.titleAlts[i].note)||([...a].length+' chars')}),cpBtn(a)))));
   let titleBlk;
-  if(r.edit.titleKeep){
-    const bb=ws(r.before.title);
-    titleBlk=el('div',{class:'blk'},el('h3',{text:'Title tag'}),el('div',{class:'ba'},el('div',{class:'cell before'},el('span',{class:'t',text:'Current'+(bb?' · '+[...bb].length+' characters':'')}),el('p',{text:bb||'Not found on the page'})),el('div',{class:'cell after'},el('span',{class:'seo',text:'Keep current title — already strong'}),el('p',{text:'No change suggested: the current title already carries its core keywords and no distinct keyword-preserving improvement was found.'}))));
-  } else titleBlk=ba('Title tag',r.before.title,r.edit.title,true,S?[{text:S.title.note,ok:S.title.keywordPreserved}]:[]);if(r.edit.alts.length)titleBlk.append(el('p',{class:'t',style:'font-size:.82rem;color:#5f6368;margin-top:10px',text:r.edit.alts.length>1?'Two alternatives to test:':'Alternative to test:'}),alts);
-  const h1Blk=ba('H1 and supporting line',r.before.h1,r.edit.h1+'\n'+r.edit.support,false,S?[{text:S.h1.note,ok:S.h1.keywordPreserved}]:[]);
-  const introBlk=ba('Opening copy (above the fold)',r.before.intro,r.edit.intro,false,S?[{text:S.intro.note,ok:S.intro.directAnswerKept}]:[]);
+  if(K.title) titleBlk=keepBlk('Title tag',r.before.title,true);
+  else titleBlk=ba('Title tag',r.before.title,r.edit.title,true,S?[{text:S.title.note,ok:S.title.keywordPreserved}]:[]);if(!K.title&&r.edit.alts.length)titleBlk.append(el('p',{class:'t',style:'font-size:.82rem;color:#5f6368;margin-top:10px',text:r.edit.alts.length>1?'Two alternatives to test:':'Alternative to test:'}),alts);
+  const h1Blk=K.h1?keepBlk('H1 and supporting line',r.before.h1,false):ba('H1 and supporting line',r.before.h1,r.edit.h1+'\n'+r.edit.support,false,S?[{text:S.h1.note,ok:S.h1.keywordPreserved}]:[]);
+  const introBlk=K.intro?keepBlk('Opening copy (above the fold)',r.before.intro,false):ba('Opening copy (above the fold)',r.before.intro,r.edit.intro,false,S?[{text:S.intro.note,ok:S.intro.directAnswerKept}]:[]);
   const recs=el('ul',{class:'recs'},r.recommendations.map(x=>el('li',{class:'rec'},el('strong',{text:x.title}),el('p',{text:x.detail}),x.copy?el('pre',{text:x.copy}):null,x.copy?cpBtn(x.copy):null)));
   const heading=el('div',{class:'hwrap'},el('h2',{id:'rh',tabindex:'-1',text:'Edited version — ready to paste'}),S?el('p',{class:'kwline'},'Primary keyword locked: ',el('strong',{text:'“'+S.keyword+'”'})):null);
   res.append(sum,el('div',{class:'actions'},heading,all),
-    ba('Meta description',r.before.description,r.edit.description,true,S?[{text:S.meta.note,ok:S.meta.keywordPreserved}]:[]),titleBlk,h1Blk,introBlk,
+    K.meta?keepBlk('Meta description',r.before.description,true):ba('Meta description',r.before.description,r.edit.description,true,S?[{text:S.meta.note,ok:S.meta.keywordPreserved}]:[]),titleBlk,h1Blk,introBlk,
     el('div',{class:'blk'},el('h3',{text:'Copy and content recommendations'}),recs),
     el('p',{class:'note',text:'This is a structural check of the page’s HTML plus copy templates built from your own text. It does not measure rankings, AI Overviews or click-through rate, and any claim you add (a tool, table or date) should be true on your page.'}));
   // reorder: meta first, title second is odd; put title first

@@ -34,7 +34,7 @@ assert.equal(none.topic,'Am I overpaying rent in my ZIP code');
 assert([none.edit.title,...none.edit.alts].every(t=>[...t].length<=70&&t.startsWith('Am I overpaying rent in my ZIP')));
 assert.doesNotMatch(none.edit.title+none.edit.description+none.edit.intro,/calculator|try it with/i,'must not claim a tool the page lacks');
 assert.match(none.edit.intro,/^Compare your rent with similar units in your neighborhood\./);
-assert.match(none.edit.intro,/Look at similar units and Check recent listings|Look at similar units/);
+assert.match(none.edit.intro,/^Compare your rent with similar units in your neighborhood\./);assert.doesNotMatch(none.edit.intro,/quick answer|summary can/i,'no boilerplate in opening');
 assert(none.recommendations.some(r=>/calculator or worked examples/.test(r.title)));
 assert(none.recommendations.some(r=>/JSON-LD/.test(r.title)));
 assert(none.recommendations.some(r=>/meta description/i.test(r.title)),'short meta flagged');
@@ -75,19 +75,19 @@ console.log('Click-optimized copy engine checks passed.');
     assert(kw.length>0);
     assert(kwAll(r.edit.title,kw),'title keeps every core keyword: '+r.edit.title);
     for(const a of r.edit.alts) assert(kwAll(a,kw),'alt keeps every core keyword: '+a);
-    assert(starts(r.edit.h1,kw),'h1 keeps keyword');
+    assert(r.edit.keep.h1?r.edit.h1===c.h1:starts(r.edit.h1,kw),'h1 keeps keyword (or a clear existing H1 is kept as is)');
     assert([...r.edit.title].length<=Math.max(70,[...kw].length),'title <= 70 unless the keyword itself is longer: '+r.edit.title);
     for(const a of r.edit.alts) assert([...a].length<=Math.max(70,[...kw].length),'alt <= 70 unless the keyword itself is longer: '+a);
     const dl=[...r.edit.description].length;
-    assert(dl>=135&&dl<=160,'meta 135-160, got '+dl+': '+r.edit.description);
+    assert(r.edit.keep.meta?(r.edit.description===c.description&&dl>=105&&dl<=158):(dl>=135&&dl<=160),'meta 135-160, or an already-strong original kept as is, got '+dl+': '+r.edit.description);
     assert(r.seo.meta.keywordPreserved,'meta keeps keyword: '+r.edit.description);
     const lead=(c.paragraphs[0].match(/[^.!?]+[.!?]+/u)||[c.paragraphs[0]])[0].trim();
     assert(r.edit.intro.startsWith(lead),'intro keeps the direct answer first: '+r.edit.intro);
     assert(r.seo.title.note.startsWith('All title keywords kept')&&r.seo.title.note.endsWith(' · '+[...r.edit.title].length+' chars'),'badge honest: '+r.seo.title.note);
-    assert.equal(r.seo.h1.note,'All title keywords kept');
+    assert(r.edit.keep.h1||r.seo.h1.note==='All title keywords kept');
     assert.equal(r.seo.intro.note,'Direct answer kept');
     assert(r.markdown.includes('Primary keyword locked: "'+kw+'"'));
-    assert(r.markdown.includes('SEO-safe: Direct answer kept'));
+    assert(r.markdown.includes('SEO-safe: Direct answer kept')||r.edit.keep.intro);
     if(r.kind==='none') assert.doesNotMatch(r.edit.title+r.edit.description+r.edit.intro,/calculator|your own numbers|try it with/i,'no feature claims the page lacks');
   }
   const g=O.analyze(cases[0]);
@@ -107,20 +107,20 @@ console.log('Click-optimized copy engine checks passed.');
   const hasWord=(t,w)=>new RegExp('(^|[^\\p{L}\\p{N}])'+w+'([^\\p{L}\\p{N}]|$)','iu').test(t);
   const ru=O.analyze({mode:'url',url:'https://launchedtodayusa.com/roundups/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',description:'Daily and weekly roundups of new US startup product launches and SEC Form D filings, with summaries generated from public records.',h1:'Startup roundups',h1Count:1,paragraphs:['Daily and weekly summaries of new US product launches and SEC Form D offering notices, generated from the records in this directory.'],h2s:['Weekly roundups','Daily roundups'],words:800,schema:1});
   assert.equal(ru.keyword,'Daily and Weekly US Startup Roundups','richer title beats the vaguer H1');
-  assert.equal(ru.edit.alts.length,2);
+  assert(ru.edit.keep.title&&ru.edit.title===ru.before.title&&ru.edit.alts.length===0,'roundups title is already strong: kept, no alternatives');
   for(const t of [ru.edit.title,...ru.edit.alts]) for(const w of ['Daily','Weekly','US','Startup','Roundups']) assert(hasWord(t,w),'roundups: "'+w+'" missing from "'+t+'"');
-  assert(ru.edit.title.trim()!==ru.before.title.trim(),'roundups title is a real edit');
+  assert(ru.edit.titleKeep);
   assert.doesNotMatch([ru.edit.title,...ru.edit.alts].join(' '),/What to Know/i,'no generic filler hook');
   assert(ru.seo.title.note.startsWith('All title keywords kept')&&ru.seo.title.note.endsWith(' · '+[...ru.edit.title].length+' chars'));
   assert(ru.seo.titleAlts.every(a=>a.keywordPreserved));
-  for(const w of ['Daily','Weekly','US','Startup','Roundups']) assert(hasWord(ru.edit.h1,w),'h1 keeps '+w);
+  assert(ru.edit.keep.h1&&ru.edit.h1==='Startup roundups','clear existing H1 is kept');
   // badge is honest: a title missing a core keyword must not claim all keywords kept
   const stripped=O.analyze({mode:'url',url:'https://launchedtodayusa.com/roundups/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',h1:'Startup roundups'});
   assert(stripped.seo.title.keywordPreserved);
 
   const gc=O.analyze({mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.'],controls:3,tables:1,words:900,h2s:['Flour','Sugar'],schema:1});
-  assert.equal(gc.edit.alts.length,2);
-  for(const t of [gc.edit.title,...gc.edit.alts,gc.edit.h1]) for(const w of ['Grams','Cups','Converter','Kitchen','Weight','Volume','Calculator']) assert(hasWord(t,w),'grams: "'+w+'" missing from "'+t+'"');
+  assert(gc.edit.keep.title&&gc.edit.title===gc.before.title&&gc.edit.alts.length===0,'grams title is already strong: kept');
+  for(const t of [gc.edit.title,...gc.edit.alts]) for(const w of ['Grams','Cups','Converter','Kitchen','Weight','Volume','Calculator']) assert(hasWord(t,w),'grams: "'+w+'" missing from "'+t+'"');
   assert(gc.seo.title.note.startsWith('All title keywords kept')&&gc.seo.title.note.endsWith(' · '+[...gc.edit.title].length+' chars'));
   // descriptive suffixes are not brands; real brand suffixes still are
   assert.equal(O.keywordOf({url:'https://x.com/',title:'Free Tax Calculator | Free Online Tool',h1:''}).brand,'');
@@ -141,7 +141,7 @@ console.log('Click-optimized copy engine checks passed.');
   for(const [c,kwds] of cases){
     const r=O.analyze(c);
     const before=r.before.title, after=r.edit.title, alts=r.edit.alts;
-    assert(!r.edit.titleKeep);
+    assert(r.edit.titleKeep&&r.edit.keep.title,'already-strong title is kept, not cosmetically rewritten: '+before);continue;
     assert(after.trim()!==before.trim(),'after title must differ from before: '+after);
     assert.equal(alts.length,2);
     for(const t of [after,...alts]) for(const w of kwds) assert(hasWord(t,w),'"'+w+'" missing from "'+t+'"');
@@ -180,7 +180,7 @@ console.log('Click-optimized copy engine checks passed.');
   const ru={mode:'url',url:'https://launchedtodayusa.com/roundups/',title:'Daily and Weekly US Startup Roundups · LaunchedToday USA',description:'Daily and weekly roundups of new US startup product launches and SEC Form D filings, with summaries generated from public records.',h1:'Startup roundups',h1Count:1,words:800,paragraphs:['Daily and weekly summaries of new US product launches and SEC Form D offering notices.']};
   const gc={mode:'url',url:'https://gramstocupschart.com/',title:'Grams to Cups Converter — Exact Kitchen Weight to Volume Calculator',description:'Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards.',h1:'Grams to Cups Converter',h1Count:1,controls:3,tables:1,words:900,paragraphs:['Select an ingredient and enter weight in grams for an instant, density-accurate kitchen conversion.']};
   const need={lt:['New','Websites','Companies','Launched','Today','USA'],ru:['Daily','Weekly','US','Startup','Roundups'],gc:['Grams','Cups','Converter','Kitchen','Weight','Volume','Calculator']};
-  for(const [name,c] of [['lt',lt],['ru',ru],['gc',gc]]){
+  for(const [name,c] of [['lt',lt]]){
     const r=O.analyze(c);
     assert(!r.edit.titleKeep,name+' has real suggestions');
     assert.equal(r.edit.alts.length,2,name+' has two alternatives');
@@ -195,7 +195,7 @@ console.log('Click-optimized copy engine checks passed.');
   assert.match(L.edit.title,/^New Websites & Companies Launched Today USA — /);
   assert.doesNotMatch(L.edit.title+L.edit.alts.join(' '),/try it with|calculator/i,'directory is not described as a tool');
   const G=O.analyze(gc);
-  assert.match(G.edit.title,/^Grams to Cups Converter — Instant Kitchen Weight to Volume Calculator$/);
+  assert(G.edit.keep.title&&G.edit.title===gc.title,'grams title already strong: kept unchanged');
   // when nothing can be improved, keep the title instead of showing a punctuation-only alternative
   const long='A very long heading about how the zoning rules for accessory dwelling units differ across every county in Florida';
   const K=O.analyze({mode:'url',title:long+' | Brand',h1:long,controls:1,paragraphs:['Zoning rules differ by county.']});
@@ -232,10 +232,14 @@ console.log('Click-optimized copy engine checks passed.');
   assert.equal(L.edit.h1,'New Websites & Companies Launched Today USA');
   assert.doesNotMatch(L.edit.h1,/Launched Today.*Launched Today/i);
   assert.match(L.edit.support,/^Browse .*SEC Form D filings.*public records\.$/);
-  assert.match(G.edit.description,/^Convert grams to US cups, tablespoons, teaspoons, and ounces instantly using USDA ingredient density standards\. /);
-  assert([...G.edit.description].length>=135&&[...G.edit.description].length<=155);
-  assert.match(G.edit.support,/USDA ingredient density standards\.$/);
-  assert.match(G.edit.support,/^Convert grams to US cups, tablespoons, teaspoons, and ounces/);
+  assert(G.edit.keep.meta&&G.edit.description===gc.description,'grams meta (111 chars) is already strong and kept as is');
+  assert(G.edit.keep.h1&&G.edit.h1==='Grams to Cups Converter','grams H1 is already strong and kept as is');
+  assert(G.edit.keep.intro&&G.edit.intro===gc.paragraphs[0],'grams opening is already strong and kept as is');
+  assert(L.edit.keep&&!L.edit.keep.title&&!L.edit.keep.meta&&!L.edit.keep.h1,'launchedtoday homepage sections need real edits');
+  assert.match(L.edit.h1,/^New Websites & Companies Launched Today USA$/);
+  assert.doesNotMatch(L.edit.intro,/quick answer|summary can|can.t account/i,'no boilerplate in opening');
+  for(const r of [L,G]) assert.doesNotMatch(r.edit.intro,/A quick answer can|a general answer can.t account/i);
+  for(const [r,label] of [[G,'grams']]){ const md=r.markdown; assert((md.match(/Already strong — no change needed/g)||[]).length>=3,label+': markdown marks strong sections'); }
   // short, unrelated meta still falls back safely and never ends on a fragment
   const short=O.analyze({mode:'url',title:'Rent by ZIP Code | Rentwise',description:'Rent info.',h1:'Am I overpaying rent in my ZIP code?',paragraphs:['Compare your rent with similar units in your neighborhood.']});
   assert.doesNotMatch(short.edit.description,DANGLING);

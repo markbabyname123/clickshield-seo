@@ -62,3 +62,5 @@ body.has-results .foot{position:static;margin-top:40px}
 .alt .altfoot .seo{margin-left:0;flex:none;white-space:normal}
 .alt .altfoot .cp{margin:0 0 0 auto}
 @media (max-width:560px){.alt{flex-wrap:nowrap}.alt .seo{margin-left:0}}
+
+.keepcard{border:1px solid #bfe3cc;background:#f4fbf6;border-radius:14px;padding:12px 14px}.keepcard p{margin:6px 0 0;white-space:pre-wrap}.keephead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.seo.strong{background:#e6f4ea;border-color:#bfe3cc}

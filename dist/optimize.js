@@ -366,6 +366,56 @@ function recommendations(p,topic,k,edit){
   out.push({pri:5,title:'Add a clear next step after the answer',detail:'End the opening section with one action that leads deeper, so the click has a purpose.',copy:k.kind==='tool'?'Ready to go further? Change one input above and compare the result.':'Next: see how this applies to your situation — [link to your calculator, table or checklist].'});
   return out.sort((a,b)=>a.pri-b.pri).slice(0,7);
 }
+
+// ---- "Already strong — no change needed" guardrails: never force a cosmetic rewrite of copy that is already good ----
+const GENERIC_H1=new Set(['home','welcome','untitled','index','about','about us','page','blog','news','contact','homepage','welcome to our website']);
+const isRepetitive=x=>{const t=toks(x).filter(w=>!KW_STOP.has(w)&&w!=='and');const c={};for(const w of t)c[w]=(c[w]||0)+1;return Object.values(c).some(n=>n>=2)||!!collapseRepeats(x);};
+const topicOverlap=(text,p,kw)=>Math.max(overlapFrac(text,kw),p.h1?overlapFrac(text,ws(p.h1)):0,p.title?overlapFrac(text,stripBrand(ws(p.title),hostOf(p.url)).core):0);
+function titleStrong(p,kw){
+  const t=ws(p.title);if(!t)return false;
+  if(len(t)>68||len(t)<25)return false;
+  if(collapseRepeats(stripBrand(t,hostOf(p.url)).core))return false;
+  if(isRepetitive(stripBrand(t,hostOf(p.url)).core))return false;
+  const core=stripBrand(t,hostOf(p.url)).core;
+  // a strong title names the topic and adds a concrete differentiator (subtitle, descriptor or value word)
+  const hasDescriptor=/[—–|:·-]|\b(calculator|converter|directory|roundups?|list|chart|tool|guide|checklist|table|tracker|finder|generator|free|instant|live|daily|weekly|updated)\b/i.test(core)||contentToks(core).length>=4;
+  return hasDescriptor;
+}
+function metaStrong(p,kw){
+  const d=ws(p.description||'');const n=len(d);
+  if(n<105||n>158)return false;
+  if(!/[.!?]$/.test(d))return false;
+  if(isRepetitive(d.replace(/\b(and|or)\b/gi,'')))return false;
+  const grams=(()=>{const t=toks(d),g=new Set();for(let i=0;i+3<t.length;i++){const x=t.slice(i,i+4).join(' ');if(g.has(x))return true;g.add(x);}return false;})();
+  if(grams)return false;
+  if(topicOverlap(d,p,kw)<0.4)return false;
+  const concrete=/\b(using|with|for|from|by|including|based)\b/i.test(d)||/\d/.test(d)||contentToks(d).length>=8;
+  return concrete;
+}
+function h1Strong(p,kw){
+  const h=ws(p.h1);if(!h)return false;
+  if(len(h)>60||words(h)<2)return false;
+  if(GENERIC_H1.has(h.toLowerCase().replace(/[^\p{L}\s]/gu,'').trim()))return false;
+  if(collapseRepeats(h)||isRepetitive(h))return false;
+  // must match the page's core topic: share at least half of the keyword's content words, or the keyword shares half of the H1's
+  const a=overlapFrac(h,kw),K=new Set(contentToks(kw)),H=contentToks(h);
+  const b=H.length?H.filter(w=>K.has(w)).length/H.length:0;
+  return Math.max(a,b)>=0.5;
+}
+function introStrong(p){
+  const f=ws(p.paragraphs[0]||'');if(!f)return false;
+  if(words(f)>70||words(f)<6)return false;
+  if(!/[.!?]$/.test(f))return false;
+  if(isRepetitive(f))return false;
+  return contentToks(f).length>=4;
+}
+// A clean, page-grounded opening when the current one is weak: the page's own sentences, no generic filler.
+function groundedIntro(p,kw){
+  const out=[];
+  const pool=[...p.paragraphs.slice(0,3).flatMap(sentences),...sentences(p.description||'')].map(ws).filter(x=>words(x)>=5);
+  for(const x of pool){const t=tightenSentence(x);if(!out.some(y=>norm(y)===norm(t)||sharesPhrase(y,t)))out.push(t);if(out.length===2)break;}
+  return out.join(' ')||endStop(cap(kw.toLowerCase()));
+}
 function analyze(input){
   const p=Object.assign({url:'',title:'',description:'',h1:'',h1Count:input&&input.h1?1:0,paragraphs:[],h2s:[],controls:0,tables:0,lists:0,schema:0,invalidSchema:0,words:0,mode:'html'},input||{});
   p.paragraphs=p.paragraphs.map(ws).filter(Boolean);p.h2s=p.h2s.map(ws).filter(Boolean);
@@ -378,6 +428,16 @@ function analyze(input){
   const titleKeep=!titles.length&&!!ws(p.title);
   const edit={title:titles.length?titles[0]:(ws(p.title)||topic),titleKeep,alts:titles.slice(1).filter(x=>!ws(p.title)||wordSignature(x)!==wordSignature(p.title)),description:descSet(p,topic,k),h1:collapseRepeats(topic)||topic,support:intro.support,intro:intro.text,jsonld:''};
   if(norm(edit.support)===norm(edit.description))edit.support=supportLine(p,topic,k,edit.description);
+  const keep={title:false,meta:false,h1:false,intro:false};
+  if(ws(p.title)&&!edit.titleKeep&&titleStrong(p,topic)){edit.titleKeep=true;keep.title=true;edit.title=ws(p.title);edit.alts=[];}
+  if(metaStrong(p,topic)){keep.meta=true;edit.description=ws(p.description);}
+  if(h1Strong(p,topic)){keep.h1=true;edit.h1=ws(p.h1);}
+  if(p.mode!=='copy'||p.paragraphs.length){
+    if(introStrong(p)){keep.intro=true;edit.intro=ws(p.paragraphs[0]);}
+    else if(p.paragraphs.length){edit.intro=groundedIntro(p,topic);}
+  }
+  edit.keep=keep;edit.alreadyStrong='Already strong — no change needed';
+  if(edit.titleKeep&&!keep.title)keep.title=true;
   edit.jsonld=jsonLd(edit.title,edit.description,/^https?:/.test(p.url)?p.url:'');
   const fp=ws(p.paragraphs[0]||'');
   const sig=[];
@@ -428,12 +488,14 @@ function analyze(input){
 }
 function toMarkdown(r){
   const L=[];
+  const K=Object.assign({title:!!r.edit.titleKeep,meta:false,h1:false,intro:false},r.edit.keep||{});
+  const AS='Already strong — no change needed';
   L.push('# Click-optimized copy for '+(r.url||r.topic),'');
   if(r.seo)L.push('Primary keyword locked: "'+r.seo.keyword+'"','');
-  L.push('## Title tag',r.edit.titleKeep?'Keep current title — already strong: '+r.edit.title:r.edit.title,'',...(r.seo?['SEO-safe: '+r.seo.title.note]:[]),'','Alternatives:',...r.edit.alts.map(a=>'- '+a),'');
-  L.push('## Meta description',r.edit.description,...(r.seo?['SEO-safe: '+r.seo.meta.note]:[]),'');
-  L.push('## H1 and supporting line','# '+r.edit.h1,r.edit.support,...(r.seo?['SEO-safe: '+r.seo.h1.note]:[]),'');
-  L.push('## Opening copy',r.edit.intro,...(r.seo?['SEO-safe: '+r.seo.intro.note]:[]),'');
+  if(K.title)L.push('## Title tag',AS+': '+r.before.title,'');else L.push('## Title tag',r.edit.title,'',...(r.seo?['SEO-safe: '+r.seo.title.note]:[]),'',...(r.edit.alts.length?['Alternatives:',...r.edit.alts.map(a=>'- '+a)]:[]),'');
+  L.push('## Meta description',...(K.meta?[AS+': '+r.before.description]:[r.edit.description,...(r.seo?['SEO-safe: '+r.seo.meta.note]:[])]),'');
+  L.push('## H1 and supporting line',...(K.h1?[AS+': '+r.before.h1]:['# '+r.edit.h1,r.edit.support,...(r.seo?['SEO-safe: '+r.seo.h1.note]:[])]),'');
+  L.push('## Opening copy',...(K.intro?[AS+': '+r.before.intro]:[r.edit.intro,...(r.seo?['SEO-safe: '+r.seo.intro.note]:[])]),'');
   L.push('## Recommendations');
   r.recommendations.forEach((x,i)=>{L.push((i+1)+'. **'+x.title+'** — '+x.detail);if(x.copy)L.push('   '+FENCE,'   '+x.copy.split('\n').join('\n   '),'   '+FENCE);});
   return L.join('\n');
