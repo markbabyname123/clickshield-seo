@@ -1,0 +1,125 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pro Dashboard — Saved Sites, Scheduled Audits &amp; Agency Reports | Free AI SEO Tool</title>
+<meta name="robots" content="noindex,nofollow"><link rel="canonical" href="https://freeaiseotool.com/pro/"><style>body{font:16px/1.6 system-ui,-apple-system,sans-serif;max-width:980px;margin:0 auto;padding:24px;color:#0f172a;background:#f8fafc}
+a{color:#0f766e}h1{font:700 30px/1.2 Georgia,serif;margin:12px 0 8px}
+.nav{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding-bottom:14px;border-bottom:1px solid #e2e8f0;margin-bottom:20px}
+.nav a{text-decoration:none;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin:22px 0}
+.card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.card.feat{border:2px solid #0f766e;box-shadow:0 8px 24px rgba(15,118,110,.12)}
+.badge{display:inline-block;align-self:flex-start;background:#0f766e;color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;text-transform:uppercase}
+.price{font-size:32px;font-weight:800;line-height:1.1}.price span{font-size:15px;font-weight:500;color:#64748b}
+ul{margin:0;padding-left:18px;flex:1;display:flex;flex-direction:column;gap:6px}
+.btn{display:inline-block;text-align:center;background:#0f766e;color:#fff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px;border:0;cursor:pointer;font-size:15px}
+.btn.ghost{background:#fff;color:#0f766e;border:1px solid #0f766e}
+.btn.small{padding:6px 11px;font-size:13px}
+.box{max-width:540px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:24px;margin:18px 0}
+.panel{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:20px;margin:18px 0}
+label{display:block;font-weight:600;margin-top:10px}
+input,select{width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;margin-top:4px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}.tabs button[aria-pressed="true"]{background:#0f766e;color:#fff}
+.err{color:#b91c1c;font-weight:600}.ok{background:#ecfdf5;border:1px solid #10b981;border-radius:10px;padding:18px;margin-top:14px}
+.mu{color:#64748b;font-size:14px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #e2e8f0;padding:8px 10px;text-align:left;font-size:14px}th{background:#f1f5f9}
+.brand-hdr{display:flex;align-items:center;gap:14px;border-bottom:2px solid #0f766e;padding-bottom:10px;margin-bottom:14px}
+.brand-logo{max-height:46px;max-width:150px;object-fit:contain}
+@media print{.no-print{display:none!important}body{background:#fff;padding:0}}</style></head><body><nav class="nav no-print"><a href="/">Free AI SEO Tool</a><a href="/pricing/">Pricing</a><a href="/pro/">Pro Dashboard</a><a href="/redeem/">Redeem Code</a><a href="https://freeseositeaudit.com/">Free SEO Site Audit &rarr;</a></nav>
+<h1 class="no-print">SEO Suite Pro Dashboard</h1>
+<div id="guest" class="box no-print" hidden>
+  <h2>Sign in or create account</h2>
+  <div class="tabs"><button type="button" class="btn small ghost" id="g-li" aria-pressed="true">Sign in</button><button type="button" class="btn small ghost" id="g-su" aria-pressed="false">Create account</button></div>
+  <form id="af"><div id="gnw" hidden><label>Name<input id="gn" maxlength="80"></label></div><label>Email<input id="ge" type="email" required></label><label>Password<input id="gp" type="password" minlength="8" required></label><p id="gerr" class="err"></p><button class="btn" id="ggo" style="width:100%;margin-top:10px">Sign in</button></form>
+  <p class="mu" style="margin-top:12px">Have an AppSumo code? <a href="/redeem/">Redeem here</a> · <a href="/pricing/">View plans</a></p>
+</div>
+<div id="app" hidden>
+  <p class="mu no-print">Signed in as <strong id="u-email"></strong> (<strong id="u-plan"></strong>) · <button type="button" class="btn small ghost" id="logout">Log out</button></p>
+  <div id="upg" class="panel no-print" hidden><strong>Upgrade to SEO Suite Pro</strong> to save monitored sites, run daily/weekly scheduled audits, and print agency-branded PDF reports. <div class="row"><a class="btn small" href="https://seo-suite-api.daniel-c52.workers.dev/api/checkout?plan=lifetime&return=https%3A%2F%2Ffreeaiseotool.com">Get Lifetime Pro — $59</a><a class="btn small ghost" href="https://seo-suite-api.daniel-c52.workers.dev/api/checkout?plan=monthly&return=https%3A%2F%2Ffreeaiseotool.com">Pro Monthly — $19/mo</a><a class="btn small ghost" href="/redeem/">Redeem AppSumo code</a></div></div>
+  <div class="panel no-print">
+    <h2>Saved Sites &amp; Scheduled Audits</h2>
+    <form id="sf" class="row"><input id="s-url" placeholder="https://clientsite.com" style="flex:2;min-width:200px" required><input id="s-lbl" placeholder="Client label" style="flex:1;min-width:140px"><select id="s-sch" style="width:130px"><option value="weekly">Weekly</option><option value="daily">Daily</option></select><button class="btn small" type="submit">Add site</button></form>
+    <p id="s-err" class="err"></p>
+    <div id="sites-list"></div>
+  </div>
+  <div class="panel no-print">
+    <h2>Agency Report Branding (Pro)</h2>
+    <label>Agency name<input id="b-name" maxlength="120" placeholder="e.g. Apex Digital SEO"></label>
+    <label>Contact footer<input id="b-contact" maxlength="200" placeholder="e.g. hello@apexseo.com · apexseo.com"></label>
+    <label>Logo (PNG/JPG/SVG under 110 KB)<input id="b-logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+    <div class="row"><button type="button" class="btn small" id="b-save">Save branding</button><span id="b-msg" class="mu"></span></div>
+  </div>
+  <div id="report-panel" class="panel" hidden></div>
+</div>
+<script>
+(function(){
+  var API='https://seo-suite-api.daniel-c52.workers.dev', $=function(i){return document.getElementById(i);}, authMode='login', branding={}, pendingLogo=null;
+  function tok(){return localStorage.getItem('seo_suite_token')||'';}
+  async function api(m,p,b){
+    var h={'Content-Type':'application/json'}; if(tok()) h.Authorization='Bearer '+tok();
+    var r=await fetch(API+'/api/'+p,{method:m,headers:h,body:b!==undefined?JSON.stringify(b):undefined});
+    var d=await r.json().catch(function(){return {};});
+    if(!r.ok) throw new Error(d.error||'Request failed'); return d;
+  }
+  function setAM(m){authMode=m;$('g-li').setAttribute('aria-pressed',String(m==='login'));$('g-su').setAttribute('aria-pressed',String(m==='signup'));$('gnw').hidden=m==='login';$('ggo').textContent=m==='login'?'Sign in':'Create account';}
+  $('g-li').onclick=function(){setAM('login');}; $('g-su').onclick=function(){setAM('signup');};
+  $('af').onsubmit=async function(e){
+    e.preventDefault(); $('gerr').textContent='';
+    try{var d=await api('POST',authMode,{name:$('gn').value,email:$('ge').value,password:$('gp').value}); localStorage.setItem('seo_suite_token',d.token); boot();}
+    catch(x){$('gerr').textContent=x.message;}
+  };
+  $('logout').onclick=function(){localStorage.removeItem('seo_suite_token'); location.reload();};
+  $('b-logo').onchange=function(e){var f=e.target.files[0]; if(!f)return; if(f.size>110000){$('b-msg').textContent='Under 110 KB only.';return;} var fr=new FileReader(); fr.onload=function(){pendingLogo=String(fr.result||'');}; fr.readAsDataURL(f);};
+  $('b-save').onclick=async function(){
+    try{var d=await api('PUT','branding',{agency_name:$('b-name').value,contact_line:$('b-contact').value,logo_data_url:pendingLogo!==null?pendingLogo:(branding.logo_data_url||'')}); branding=d.branding; pendingLogo=null; $('b-msg').textContent='Branding saved.';}
+    catch(x){$('b-msg').textContent=x.message;}
+  };
+  $('sf').onsubmit=async function(e){
+    e.preventDefault(); $('s-err').textContent='';
+    try{await api('POST','sites',{url:$('s-url').value,label:$('s-lbl').value,schedule:$('s-sch').value}); $('s-url').value=''; $('s-lbl').value=''; loadSites();}
+    catch(x){$('s-err').textContent=x.message;}
+  };
+  async function showReport(site){
+    var rp=$('report-panel'); rp.hidden=false; rp.innerHTML='<p class="mu">Loading audit history…</p>';
+    var d=await api('GET','sites/'+site.id+'/snapshots');
+    var snaps=d.snapshots||[];
+    var hdr='';
+    if(branding.agency_name||branding.contact_line||branding.logo_data_url){
+      hdr='<div class="brand-hdr">'+(branding.logo_data_url?'<img class="brand-logo" src="'+branding.logo_data_url+'" alt="Agency logo">':'')+'<div><strong>'+(branding.agency_name||'')+'</strong><div class="mu">'+(branding.contact_line||'')+'</div></div></div>';
+    }
+    var latest=snaps[0];
+    var body=latest?('<p><strong>Score:</strong> '+latest.score+'/100 · <strong>HTTP:</strong> '+latest.http_status+' · <strong>TTFB:</strong> '+latest.ttfb_ms+' ms</p><p><strong>Title:</strong> '+(latest.title||'Missing')+'<br><strong>Meta Description:</strong> '+(latest.meta_desc||'Missing')+'<br><strong>H1:</strong> '+(latest.h1||'Missing')+'</p><h3>Issues &amp; Recommendations</h3><ul>'+(latest.issues.length?latest.issues.map(function(i){return '<li>'+i+'</li>';}).join(''):'<li>No major technical issues detected.</li>')+'</ul>'):'<p class="mu">No audit snapshots yet. Click "Run Audit Now" first.</p>';
+    rp.innerHTML=hdr+'<h2>Agency SEO Audit Report: '+site.label+'</h2><p class="mu">'+site.url+' · Generated '+new Date().toLocaleDateString('en-US')+'</p>'+body+'<div class="row no-print"><button class="btn small" onclick="window.print()">Download / Print Agency PDF</button><button class="btn small ghost" onclick="document.getElementById(\'report-panel\').hidden=true">Close</button></div>';
+  }
+  async function loadSites(){
+    var d=await api('GET','sites'); var box=$('sites-list');
+    if(!d.sites.length){box.innerHTML='<p class="mu">No saved sites yet.</p>';return;}
+    var tbl=document.createElement('table');
+    tbl.innerHTML='<thead><tr><th>Site</th><th>Schedule</th><th>Last Score</th><th>Actions</th></tr></thead><tbody></tbody>';
+    var tb=tbl.querySelector('tbody');
+    d.sites.forEach(function(s){
+      var tr=document.createElement('tr');
+      tr.innerHTML='<td><strong>'+s.label+'</strong><br><span class="mu">'+s.url+'</span></td><td>'+s.schedule+'</td><td>'+(s.last_score!=null?s.last_score+'/100':'Pending')+'</td><td></td>';
+      var td=tr.lastChild;
+      var b1=document.createElement('button'); b1.className='btn small'; b1.textContent='Run Audit Now'; b1.onclick=async function(){b1.disabled=true;b1.textContent='Auditing…';try{await api('POST','sites/'+s.id+'/audit',{});loadSites();}catch(x){alert(x.message);b1.disabled=false;}};
+      var b2=document.createElement('button'); b2.className='btn small ghost'; b2.style.marginLeft='6px'; b2.textContent='Agency Report (PDF)'; b2.onclick=function(){showReport(s);};
+      var b3=document.createElement('button'); b3.className='btn small ghost'; b3.style.marginLeft='6px'; b3.textContent='Remove'; b3.onclick=async function(){await api('DELETE','sites/'+s.id);loadSites();};
+      td.append(b1,b2,b3); tb.append(tr);
+    });
+    box.replaceChildren(tbl);
+  }
+  async function boot(){
+    if(!tok()){$('guest').hidden=false;$('app').hidden=true;return;}
+    try{
+      var d=await api('GET','me');
+      if(!d.user){$('guest').hidden=false;$('app').hidden=true;return;}
+      $('guest').hidden=true;$('app').hidden=false;
+      $('u-email').textContent=d.user.email;
+      $('u-plan').textContent=d.user.plan==='pro_lifetime'?'Pro Lifetime':(d.user.plan==='pro_monthly'?'Pro Monthly':'Free');
+      $('upg').hidden=d.user.plan==='pro_lifetime'||d.user.plan==='pro_monthly';
+      branding=d.branding||{};
+      $('b-name').value=branding.agency_name||''; $('b-contact').value=branding.contact_line||'';
+      loadSites();
+    }catch(x){$('guest').hidden=false;$('app').hidden=true;}
+  }
+  boot();
+})();
+</script></body></html>
